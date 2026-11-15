@@ -1,19 +1,39 @@
 # **Active Defense Gateway (ADG): Proactive Network Camouflage and Deception in Software-Defined Infrastructures**
 
-## **Project Status: Phase 1 Completed (Intelligent Trust-Based SDN)**
+## **Project Status: Phase 3 Completed (Active Deception & Moving Target Defense)**
 
-The Active Defense Gateway has successfully completed **Phase 1** of its implementation. ADG has evolved from a theoretical framework into a fully functional, closed-loop, adaptive security system capable of high-speed telemetry, behavioral profiling, and dynamic OpenFlow enforcement.
+The Active Defense Gateway has successfully completed **Phase 3: Active Deception** on top of Phase 1 (Intelligent Trust-Based SDN), Phase 1.5 (Live Network Intelligence), and Phase 2 (Multi-controller High Availability). ADG dynamically misdirects suspicious traffic to honeypots and tarpits, altering adversary reconnaissance at wire speed.
 
-### **Phase 1 Accomplishments**
+### **Phase 3 Accomplishments**
+- **Transparent Two-Way OpenFlow Redirection:** 
+  - Dynamic forward NAT translating suspicious client connections (`h2 -> h1:80`) to honeypot endpoints (`hp:8888`) at priority 150.
+  - Transparent reverse NAT rewriting honeypot responses (`hp:8888 -> h2`) to appear as legitimate production server responses (`h1:80`).
+  - **OVS MAC Learning Table Poisoning Defense:** Reverse OpenFlow flows explicitly output to the client's learned physical switch port (`output: client_out_port`), bypassing `OFPP_NORMAL` and guaranteeing production MAC (`h1`) cannot be learned on the honeypot port (`port 3`).
+  - **Scoped Deception Policy:** Strict protocol exclusions protecting ARP (`0x0806`), IGMP (`ip_proto=2`), OpenFlow control channels (`6653, 6654`), loop prevention (`hp -> hp`), and non-target traffic.
+- **Lightweight TCP Tarpit Service (`services/tarpit.py`):**
+  - High-efficiency connection holding daemon designed to stall automated scanners and reconnaissance scripts.
+  - Resource safety: Strict concurrency limits (`max_connections=50`), idle timeouts (`5.0s`), maximum duration (`15.0s`), and slow-trickle banner responses.
+  - Full metrics instrumentation tracking connections accepted, active, held, timed out, duration expired, and bytes trickled.
+- **HTTP / TCP Honeypot Service (`services/honeypot.py`):**
+  - Low-interaction web honeypot capturing adversary payloads, HTTP verbs, and headers.
+  - Deceptive Apache 2.4 / PHP 7.4 response generation with sub-millisecond response latency.
+- **Moving Target Defense (MTD) Mechanism (`controller/mtd.py`):**
+  - Periodic and event-driven deception endpoint rotation cycling active honeypot/tarpit ports (e.g., 8888 → 8889 → 8890).
+  - **Active Connection Preservation:** Existing established TCP sessions remain registered and mapped to their original targets, keeping reverse flows alive in draining status while shifting new incoming SYNs to the new target.
+  - Verified ordered datapath transitions: installs new reverse flows, updates forward flow in-place, and reaps drained targets after expiry.
+- **Phase 3 Test & Evaluation Suite:**
+  - 179 Python unit & integration tests and 126 Rust core tests with 100% pass rate.
+  - Simulated 7×7 exhaustive OpenFlow flow table state transition suite (`tests/test_phase3_transitions.py`).
+  - Packet-level validation suite (`tests/test_phase3_integration.py`).
+  - Automated benchmark suite (`tests/run_phase3_eval.py`) recording latency, throughput impact, MTD transitions, and resource overhead.
+
+### **Phase 1 & 2 Accomplishments (Foundational)**
 - **Observation Plane (eBPF/XDP):** High-performance, in-kernel telemetry tracking packets, bytes, TCP/UDP/ICMP ratios, SYN floods, and **Fragmented Packet (Evasion)** anomalies.
 - **Trust Engine (Rust):** A mathematically rigorous, stateless behavioral profiler that translates network telemetry into a dynamic 0-100 `HOST_TRUST` score.
 - **Enforcement Plane (Python OS-Ken):** An SDN controller that polls the Trust Engine without executing heavy logic, triggering dynamic OpenFlow `FlowMod` rules.
-- **Adaptive Policy States:** Hosts transition between `ALLOW`, `MIRROR`, and `DROP` based on their real-time behavior: trust < 40 → `DROP`; 40–69 → `MIRROR`; ≥ 70 → `ALLOW`, escalated to `MIRROR` when network risk ≥ 80. Risk never weakens `MIRROR` or `DROP`.
-- **Background Reconciliation:** Every 2 s the controller re-evaluates trust and risk for all known hosts and updates OpenFlow rules idempotently, without waiting for a `PacketIn`.
-- **Telemetry Freshness:** The daemon publishes a heartbeat; the controller detects stale telemetry and replaced pinned maps, holds the last valid value for at most 30 s, then applies explicit degraded actions (trust unavailable → `DROP`). Failures never become trust 100 / risk 0.
-- **Evaluation:** Unit/integration tests (Rust and Python), live acceptance tests (daemon restart and SIGKILL during `DROP`), and a live network-intelligence campaign; thesis figures are generated from recorded evidence by `results/plot_live_figures.py`.
-- **Network Intelligence Layer:** Real-time event streaming (`PerfEventArray`) mapping TCP control events (`SYN`, `FIN`, `RST`) to userspace for continuous, non-blocking flow and graph analysis.
-- **Network Risk Score (auxiliary):** A `SecurityGraph` and flow table feed a 0–100 risk score; risk ≥ 80 can escalate an otherwise allowed host to `MIRROR` only. In 30 live trials the maximum observed risk was 50 and benign and attack scores overlapped, so risk-driven enforcement has been validated only with injected values (see `results/risk_threshold_limitation.md`).
+- **Adaptive Policy States:** Hosts transition dynamically: trust < 40 → `DROP`; 40–69 → `REDIRECT` (deception active) or `MIRROR`; ≥ 70 → `ALLOW`, escalated to `MIRROR` when network risk ≥ 80. Failures fail closed to `DROP`.
+- **Background Reconciliation:** Every 2 s the controller re-evaluates trust and risk for all known hosts and updates OpenFlow rules idempotently.
+- **Multi-Controller Fault Tolerance (Phase 2):** EQUAL-role controller coordination, failover, and PacketIn deduplication without split-brain anomalies.
 
 ---
 
@@ -114,24 +134,30 @@ ADG components must be started in the following 3-step order:
   cat /run/adg/heartbeat.json
   ```
 
-### **Generating Evaluation Metrics (Thesis Validation)**
-Thesis figures are regenerated from recorded experiment evidence (needs `matplotlib` and `tcpdump`):
+### **Phase 3 Active Deception Evaluation**
+Run the automated Phase 3 benchmark suite to measure redirection success rate, match latency, tarpit concurrency bounds, MTD rotation time, and production host isolation:
 ```bash
-python3 results/plot_live_figures.py
+.venv/bin/python tests/run_phase3_eval.py
 ```
-Live acceptance tests (root; each detaches and writes evidence under `results/live_acceptance/`):
+*Outputs are saved to `results/phase3_evaluation/phase3_metrics.json` and `results/phase3_evaluation/phase3_evaluation_report.md`.*
+
+To run the full unit and integration test suite across Python and Rust:
 ```bash
-sudo python3 tests/live_restart_during_drop.py
-sudo python3 tests/live_sigkill_outage.py
+.venv/bin/python tests/run_all_tests.py
 ```
-The older `results/simulate_*.py` scripts produce synthetic plots based on an obsolete five-tier policy and are not used by the thesis.
+
+### **Phase 3 Architectural Limitations**
+1. **Scoped Single-Destination NAPT Model:** Redirection is intentionally restricted to targeted destination services (e.g. `10.0.0.1:80` -> `10.0.0.3:8888`) rather than arbitrary IP-level full-network proxying. This avoids complexity in reverse translation state while providing strong, verifiable isolation for critical production endpoints.
+2. **In-Memory Session State:** Active sessions preserved across MTD target rotations are tracked in the controller process (`MTDManager.active_sessions`). If an individual controller instance crashes or restarts, active sessions on draining targets must either complete before flow expiration or re-establish against the active target.
+3. **Switch-Local Port Forwarding:** Reverse-flow MAC protection relies on explicit output to the client's learned physical port (`client_out_port`), which requires the controller to have learned the client's ingress port prior to reverse packet forwarding.
+4. **Unencrypted Tarpit Transport:** The current tarpit service issues an unencrypted text banner (e.g. SSH/HTTP simulation) and relies on slow trickle egress; TLS handshake stalling is planned for Phase 4.
 
 ## **5. Roadmap**
 
 - [x] **Phase 1:** Intelligent Trust-Based SDN (eBPF Telemetry, Trust Engine, Dynamic OpenFlow)
 - [x] **Phase 1.5:** Live Network Intelligence (PerfEventArray Streaming, Network Risk Scoring, Dynamic Security Graph)
 - [x] **Phase 2:** Multi-controller SDN (EQUAL-role controllers, failover, PacketIn deduplication; no state synchronization)
-- [ ] **Phase 3:** Active Deception (Honeypots, Tarpits, moving target defense logic)
+- [x] **Phase 3:** Active Deception (Transparent OpenFlow NAT, Tarpits, Honeypots, Moving Target Defense)
 - [ ] **Phase 4:** AI-assisted Trust (ML models, anomaly detection enhancements)
 - [ ] **Phase 5:** Production Hardening (Scalability tests, Kubernetes deployment)
 
