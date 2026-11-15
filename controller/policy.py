@@ -16,6 +16,7 @@ class Action(Enum):
     ALLOW = auto()
     DROP = auto()
     MIRROR = auto()      # IDS packet inspection
+    REDIRECT = auto()    # Phase 3 Active Deception (Honeypot / Tarpit)
 
 
 class PolicyConfig:
@@ -23,6 +24,47 @@ class PolicyConfig:
     LOG = 70
     MIRROR = 40
     RISK_MIRROR = 80
+
+
+class DeceptionConfig:
+    """Phase 3 Active Deception configuration."""
+    ENABLED = os.environ.get("ADG_DECEPTION_ENABLED", "0") == "1"
+    # Suspicious trust range that triggers redirection to honeypot/tarpit
+    REDIRECT_MIN = int(os.environ.get("ADG_REDIRECT_MIN", "40"))
+    REDIRECT_MAX = int(os.environ.get("ADG_REDIRECT_MAX", "69"))
+    # Protected service target (initial experiment scope: h2 -> h1:80 -> hp:8888)
+    PROTECTED_IP = os.environ.get("ADG_PROTECTED_IP", "10.0.0.1")
+    PROTECTED_PORT = int(os.environ.get("ADG_PROTECTED_PORT", "80"))
+    # Honeypot endpoint
+    HONEYPOT_IP = os.environ.get("ADG_HONEYPOT_IP", "10.0.0.3")
+    HONEYPOT_MAC = os.environ.get("ADG_HONEYPOT_MAC", "00:00:00:00:00:03")
+    HONEYPOT_PORT = int(os.environ.get("ADG_HONEYPOT_PORT", "8888"))
+
+
+class DeceptionScopeConfig:
+    """Infrastructure and scope exclusions to prevent accidental redirection."""
+    EXCLUDED_IPS = {"127.0.0.1", "10.0.0.254"}
+    EXCLUDED_PORTS = {6653, 6654}  # OpenFlow controllers
+    # IP protocol exclusions: IGMP is ip_proto=2
+    EXCLUDED_IP_PROTOS = {2}  # IGMP (ip_proto=2)
+    # EtherType exclusions: ARP (0x0806)
+    EXCLUDED_ETHERTYPES = {0x0806}
+
+    @classmethod
+    def is_in_scope(cls, src_ip: str, dst_ip: str, ip_proto: int = None, dst_port: int = None, eth_type: int = 0x0800) -> bool:
+        """Determines if traffic matches the intended deception scope."""
+        if eth_type in cls.EXCLUDED_ETHERTYPES:
+            return False
+        if ip_proto in cls.EXCLUDED_IP_PROTOS:
+            return False
+        if src_ip in cls.EXCLUDED_IPS or dst_ip in cls.EXCLUDED_IPS:
+            return False
+        if dst_port in cls.EXCLUDED_PORTS:
+            return False
+        # Do not redirect traffic to/from the honeypot itself (prevent redirect loops)
+        if src_ip == DeceptionConfig.HONEYPOT_IP or dst_ip == DeceptionConfig.HONEYPOT_IP:
+            return False
+        return True
 
 
 class Quality(Enum):
@@ -36,10 +78,11 @@ class Quality(Enum):
 Resolved = namedtuple("Resolved", "value quality")
 
 
-def _env_action(name, default):
+def _env_action(name, default, permitted=(Action.ALLOW, Action.DROP, Action.MIRROR)):
     value = os.environ.get(name, default).upper()
-    if value not in Action.__members__:
-        raise ValueError("%s must be one of %s, got %r" % (name, list(Action.__members__), value))
+    permitted_names = [a.name for a in permitted]
+    if value not in permitted_names:
+        raise ValueError("%s must be one of %s, got %r" % (name, permitted_names, value))
     return Action[value]
 
 
@@ -54,13 +97,21 @@ class DegradedConfig:
     # Risk unavailable while trust permits ALLOW: risk could at most have escalated to MIRROR.
     RISK_UNAVAILABLE_ACTION = _env_action("ADG_RISK_UNAVAILABLE_ACTION", "MIRROR")
 
+
 class PolicyEngine:
+    def __init__(self, deception_enabled: bool = None):
+        if deception_enabled is None:
+            self.deception_enabled = DeceptionConfig.ENABLED
+        else:
+            self.deception_enabled = deception_enabled
+
     def evaluate(self, trust: int, risk: int = 0) -> Action:
         """Precedence: trust decides first; risk may only escalate it.
 
         trust action | risk < 80 | risk >= 80
         ALLOW        | ALLOW     | MIRROR
         MIRROR       | MIRROR    | MIRROR
+        REDIRECT     | REDIRECT  | REDIRECT
         DROP         | DROP      | DROP   (risk never weakens DROP)
         """
         action = self._trust_action(trust)
@@ -72,7 +123,7 @@ class PolicyEngine:
         """Same precedence as `evaluate`, extended to unavailable signals.
 
         trust part: trust action, or TRUST_UNAVAILABLE_ACTION if trust is unavailable
-        If the trust part is MIRROR or DROP it is final: risk (or its absence) only acts on ALLOW.
+        If the trust part is MIRROR, REDIRECT, or DROP it is final: risk (or its absence) only acts on ALLOW.
         risk part (trust part is ALLOW): MIRROR if risk >= 80, ALLOW if lower,
                                          RISK_UNAVAILABLE_ACTION if risk is unavailable.
         For VALID / PROVISIONAL / HELD values this equals evaluate(trust.value, risk.value).
@@ -90,14 +141,12 @@ class PolicyEngine:
     def _trust_action(self, trust: int) -> Action:
         if trust >= PolicyConfig.ALLOW:
             return Action.ALLOW
-            
         elif trust >= PolicyConfig.LOG:
             # For 70 <= trust < 90, log internally but ALLOW
-            # In a real implementation this would emit a log event.
             return Action.ALLOW
-            
         elif trust >= PolicyConfig.MIRROR:
+            if self.deception_enabled and DeceptionConfig.REDIRECT_MIN <= trust <= DeceptionConfig.REDIRECT_MAX:
+                return Action.REDIRECT
             return Action.MIRROR
-            
         else:
             return Action.DROP

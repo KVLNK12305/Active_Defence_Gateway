@@ -3,7 +3,7 @@ import time
 from collections import namedtuple
 from os_ken.lib import hub
 from flow import IP_POLICY_PRIORITY
-from policy import DegradedConfig, Quality, Resolved
+from policy import Action, DegradedConfig, Quality, Resolved
 from telemetry import LookupStatus, Reading, SignalState
 from utils import get_logger
 
@@ -109,14 +109,25 @@ class TrustChangeDetector:
             elif prev in (Quality.HELD, Quality.UNAVAILABLE):
                 logger.info("Host=%s %s recovered (%s)", ip, signal, r.quality.name)
 
-    def enforce(self, datapath, ip, action):
+    def enforce(self, datapath, ip, action, target_info=None):
         """Idempotently apply `action` for `ip` on `datapath`. Returns True if rules were sent."""
         key = (datapath.id, ip)
-        if self.installed.get(key) == action:
-            return False
-        self.controller.flow_installer.install_ip_policy_flow(datapath, ip, action)
-        self.installed[key] = action
-        return True
+        if action == Action.REDIRECT:
+            if target_info is None and hasattr(self.controller, "get_deception_target_info"):
+                target_info = self.controller.get_deception_target_info(ip)
+            target_id = target_info.get("target_id") if target_info else None
+            desired_state = (Action.REDIRECT, target_id)
+            if self.installed.get(key) == desired_state:
+                return False
+            self.controller.flow_installer.install_ip_policy_flow(datapath, ip, action, target_info=target_info)
+            self.installed[key] = desired_state
+            return True
+        else:
+            if self.installed.get(key) == action:
+                return False
+            self.controller.flow_installer.install_ip_policy_flow(datapath, ip, action)
+            self.installed[key] = action
+            return True
 
     def reconcile_once(self):
         # Reopen replaced maps and classify telemetry freshness before reading any value, so
@@ -134,9 +145,10 @@ class TrustChangeDetector:
         datapaths = list(self.controller.datapaths.values())
         if not datapaths:
             return
+        target_info = getattr(self.controller, "get_deception_target_info", lambda ip=None: None)()
         for ip in list(self.known_hosts):
             a = self.assess(ip)
-            changed = [dp.id for dp in datapaths if self.enforce(dp, ip, a.action)]
+            changed = [dp.id for dp in datapaths if self.enforce(dp, ip, a.action, target_info=target_info)]
             if changed:
                 logger.info("[POLICY UPDATE] Host=%s Trust=%s(%s) Risk=%s(%s) Action=%s Datapaths=%s",
                             ip, a.trust.value, a.trust.quality.name, a.risk.value, a.risk.quality.name,
@@ -146,7 +158,8 @@ class TrustChangeDetector:
         """An ADG IP-level rule left the switch (idle timeout or another controller's delete).
         Forget it only if it is the tier we believe is active, so the next cycle re-asserts it."""
         key = (dpid, ip)
-        action = self.installed.get(key)
+        entry = self.installed.get(key)
+        action = entry[0] if isinstance(entry, tuple) else entry
         if action is not None and IP_POLICY_PRIORITY.get(action) == priority:
             del self.installed[key]
 
