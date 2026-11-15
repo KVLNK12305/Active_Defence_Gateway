@@ -6,9 +6,16 @@ from os_ken.ofproto import ofproto_v1_3
 from os_ken.lib.packet import packet
 from os_ken.lib.packet import ethernet
 from os_ken.lib.packet import ipv4
+from os_ken.lib.packet import tcp
 import os
 import time
-from policy import Action, PolicyEngine
+import json
+import socket
+import struct
+from os_ken.lib import hub
+from policy import Action, PolicyEngine, DeceptionScopeConfig
+from deception import DeceptionManager
+from mtd import MTDManager, MTDRollbackError
 from trust import TrustStore
 from risk import RiskStore
 from flow import FlowInstaller, ADG_IP_POLICY_COOKIE, IP_POLICY_PRIORITY
@@ -39,6 +46,174 @@ class ADGController(app_manager.OSKenApp):
         self.telemetry.check()
         self.pkt_seen = {}
         self.mirror_copies = 0
+        self.ip_to_mac = {}
+        self.deception_manager = DeceptionManager()
+        self.mtd_manager = MTDManager()
+        self._start_ipc_server()
+
+    def _start_ipc_server(self):
+        """Starts a secure local Unix domain socket IPC server for dynamic MTD control."""
+        sock_path = "/tmp/adg_mtd_ctrl.sock"
+        if os.path.islink(sock_path) or os.path.exists(sock_path):
+            try:
+                os.unlink(sock_path)
+            except OSError:
+                pass
+
+        self._last_rotation_time = 0.0
+
+        def _ipc_loop():
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(sock_path)
+            # Restrict permissions: read/write only by owner/root (0600)
+            os.chmod(sock_path, 0o600)
+            server.listen(5)
+            server.settimeout(1.0)
+            while True:
+                try:
+                    conn, _ = server.accept()
+                except socket.timeout:
+                    continue
+                except Exception:
+                    break
+                try:
+                    # Authenticate caller identity via kernel SO_PEERCRED
+                    try:
+                        cred = conn.getsockopt(socket.SOL_SOCKET, 17, struct.calcsize("3i"))  # SO_PEERCRED = 17
+                        c_pid, c_uid, c_gid = struct.unpack("3i", cred)
+                        if c_uid != 0 and c_uid != os.getuid():
+                            logger.warning("[MTD IPC] Unauthorized caller rejected: UID %s (PID %s)", c_uid, c_pid)
+                            conn.sendall(json.dumps({"status": "error", "error": f"unauthorized UID: {c_uid}"}).encode("utf-8") + b"\n")
+                            conn.close()
+                            continue
+                    except Exception as auth_err:
+                        logger.debug("[MTD IPC] SO_PEERCRED check skipped: %s", auth_err)
+
+                    raw = conn.recv(2048)
+                    if not raw:
+                        conn.close()
+                        continue
+                    try:
+                        req = json.loads(raw.decode("utf-8").strip())
+                    except Exception:
+                        conn.sendall(json.dumps({"status": "error", "error": "malformed JSON payload"}).encode("utf-8") + b"\n")
+                        conn.close()
+                        continue
+
+                    if not isinstance(req, dict):
+                        conn.sendall(json.dumps({"status": "error", "error": "payload must be a JSON object"}).encode("utf-8") + b"\n")
+                        conn.close()
+                        continue
+
+                    cmd = req.get("cmd")
+                    allowed_cmds = {"rotate", "register_session", "release_session", "status", "drain_check"}
+                    if cmd not in allowed_cmds:
+                        conn.sendall(json.dumps({"status": "error", "error": f"unknown command: {cmd}"}).encode("utf-8") + b"\n")
+                        conn.close()
+                        continue
+
+                    resp = {"status": "error", "msg": f"unhandled cmd: {cmd}"}
+                    now = time.time()
+
+                    if cmd == "rotate":
+                        # Cooldown protection against rapid target thrashing / starvation
+                        if (now - self._last_rotation_time) < 1.0:
+                            resp = {"status": "error", "error": "rotation cooldown active (min interval 1.0s)"}
+                        else:
+                            try:
+                                old_t, new_t = self.mtd_manager.rotate_target(self)
+                                self._last_rotation_time = now
+                                resp = {
+                                    "status": "ok",
+                                    "state": "CONSISTENT",
+                                    "old_target": old_t.target_id,
+                                    "new_target": new_t.target_id,
+                                    "old_port": old_t.hp_port,
+                                    "new_port": new_t.hp_port,
+                                }
+                            except MTDRollbackError as rbe:
+                                resp = {
+                                    "status": "degraded",
+                                    "state": "INCONSISTENT",
+                                    "error": str(rbe)
+                                }
+                            except Exception as rot_err:
+                                resp = {
+                                    "status": "error",
+                                    "state": "CONSISTENT",
+                                    "error": str(rot_err)
+                                }
+                    elif cmd in ("register_session", "release_session"):
+                        client_ip = req.get("ip")
+                        client_port_raw = req.get("port")
+                        # Validate IPv4 format
+                        try:
+                            socket.inet_aton(str(client_ip))
+                            if len(str(client_ip).split(".")) != 4:
+                                raise ValueError("Invalid IPv4 octet count")
+                            client_port = int(client_port_raw)
+                            if not (1 <= client_port <= 65535):
+                                raise ValueError("Port out of range")
+                        except Exception as val_err:
+                            conn.sendall(json.dumps({"status": "error", "error": f"invalid ip/port: {val_err}"}).encode("utf-8") + b"\n")
+                            conn.close()
+                            continue
+
+                        if cmd == "register_session":
+                            self.mtd_manager.register_session(str(client_ip), client_port)
+                            resp = {"status": "ok", "active_sessions": len(self.mtd_manager.active_sessions)}
+                        else:
+                            self.mtd_manager.release_session(str(client_ip), client_port, controller=self)
+                            resp = {"status": "ok"}
+                    elif cmd == "status":
+                        resp = {
+                            "status": "degraded" if self.mtd_manager.is_degraded else "ok",
+                            "state": "INCONSISTENT" if self.mtd_manager.is_degraded else "CONSISTENT",
+                            "is_degraded": self.mtd_manager.is_degraded,
+                            "current_target": self.mtd_manager.current_target.target_id,
+                            "current_port": self.mtd_manager.current_target.hp_port,
+                            "active_sessions": [f"{ip}:{pt}" for (ip, pt) in self.mtd_manager.active_sessions.keys()],
+                            "draining_targets": list(self.mtd_manager.draining_targets.keys()),
+                        }
+                    elif cmd == "drain_check":
+                        self.mtd_manager.check_drain_expiry(self)
+                        resp = {"status": "ok"}
+
+                    conn.sendall(json.dumps(resp).encode("utf-8") + b"\n")
+                except Exception as e:
+                    try:
+                        conn.sendall(json.dumps({"status": "error", "error": str(e)}).encode("utf-8") + b"\n")
+                    except Exception:
+                        pass
+                finally:
+                    conn.close()
+
+        hub.spawn(_ipc_loop)
+
+    def get_deception_target_info(self, ip=None):
+        client_out = None
+        hp_out = 3
+        for dpid, port_map in self.mac_to_port.items():
+            if "00:00:00:00:00:03" in port_map:
+                hp_out = port_map["00:00:00:00:00:03"]
+            if ip and ip in self.ip_to_mac:
+                c_mac = self.ip_to_mac[ip]
+                if c_mac in port_map:
+                    client_out = port_map[c_mac]
+        if hasattr(self, "mtd_manager"):
+            t = self.mtd_manager.current_target
+            return {
+                "target_id": t.target_id,
+                "protected_ip": t.protected_ip,
+                "protected_port": t.protected_port,
+                "protected_mac": t.protected_mac,
+                "hp_ip": t.hp_ip,
+                "hp_mac": t.hp_mac,
+                "hp_port": t.hp_port,
+                "hp_out_port": hp_out,
+                "client_out_port": client_out or 2,
+            }
+        return self.deception_manager.get_target_info(hp_out_port=hp_out, client_out_port=client_out or 2)
 
     # pyrefly: ignore [missing-attribute]
     @set_ev_cls(ofp_event.EventOFPSwitchFeatures, CONFIG_DISPATCHER)
@@ -137,7 +312,13 @@ class ADGController(app_manager.OSKenApp):
         ip_pkt = pkt.get_protocol(ipv4.ipv4)
         if ip_pkt:
             src_ip = ip_pkt.src  # type: ignore
-            
+            dst_ip = ip_pkt.dst  # type: ignore
+            tcp_pkt = pkt.get_protocol(tcp.tcp)
+            dst_port = tcp_pkt.dst_port if tcp_pkt else None
+            src_port = tcp_pkt.src_port if tcp_pkt else None
+
+            self.ip_to_mac[src_ip] = src
+
             # Register with detector for background monitoring
             self.detector.register_host(src_ip)
             
@@ -153,6 +334,45 @@ class ADGController(app_manager.OSKenApp):
             logger.info(f"Telemetry : trust={assessment.trust.quality.name} risk={assessment.risk.quality.name}")
             logger.info(f"Decision : {decision.name}")
             logger.info(f"Priority : {priority}")
+
+            if decision == Action.REDIRECT:
+                in_scope = DeceptionScopeConfig.is_in_scope(
+                    src_ip=src_ip,
+                    dst_ip=dst_ip,
+                    ip_proto=ip_pkt.proto,
+                    dst_port=dst_port
+                )
+                if in_scope:
+                    t_info = self.get_deception_target_info(src_ip)
+                    logger.info("[DECEPTION REDIRECT] Client %s -> Target %s:%s redirected to Honeypot %s:%s",
+                                src_ip, dst_ip, dst_port, t_info["hp_ip"], t_info["hp_port"])
+
+                    # Register session with MTD manager before wildcard flow enforcement
+                    if src_port is not None and hasattr(self, "mtd_manager") and self.mtd_manager:
+                        self.mtd_manager.register_session(src_ip, src_port, t_info.get("target_id"))
+
+                    self.detector.enforce(datapath, src_ip, Action.REDIRECT, target_info=t_info)
+
+                    # Forward first packet out to honeypot
+                    hp_out = t_info.get("hp_out_port", 3)
+                    actions = [
+                        parser.OFPActionSetField(eth_dst=t_info["hp_mac"]),
+                        parser.OFPActionSetField(ipv4_dst=t_info["hp_ip"]),
+                        parser.OFPActionSetField(tcp_dst=t_info["hp_port"]),
+                        parser.OFPActionOutput(hp_out)
+                    ]
+                    out = parser.OFPPacketOut(
+                        datapath=datapath,
+                        buffer_id=msg.buffer_id,
+                        in_port=in_port,
+                        actions=actions,
+                        data=msg.data if msg.buffer_id == ofproto.OFP_NO_BUFFER else None
+                    )
+                    datapath.send_msg(out)
+                    return
+                else:
+                    logger.debug("Client %s in REDIRECT tier but packet to %s:%s is outside deception scope",
+                                 src_ip, dst_ip, dst_port)
         else:
             decision = Action.ALLOW
 
@@ -160,7 +380,8 @@ class ADGController(app_manager.OSKenApp):
 
         if src_ip:
             # Idempotent: only sends FlowMods when this host's ADG rule on this switch must change
-            self.detector.enforce(datapath, src_ip, decision)
+            if decision != Action.REDIRECT:
+                self.detector.enforce(datapath, src_ip, decision)
         if decision == Action.DROP:
             return
 
