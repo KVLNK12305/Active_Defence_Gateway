@@ -218,6 +218,19 @@ class TestMapReplacement(TelemetryTestBase):
         self.assertEqual(self.mon.last_refresh["trust"], MapRefresh.REPLACED)
         self.assertEqual(self.ts.get(HOST), 70)
 
+    def test_permission_denied_reports_map_unavailable(self):
+        self.make_stores()
+        original_syscall = self.k.syscall
+        def denying_syscall(cmd, attr):
+            if cmd == 7:
+                raise OSError(errno.EACCES, "Permission denied")
+            return original_syscall(cmd, attr)
+
+        self.k.syscall = denying_syscall
+        self.mon.check()
+        self.assertEqual(self.states()["trust"], SignalState.MAP_UNAVAILABLE)
+        self.assertEqual(self.states()["risk"], SignalState.MAP_UNAVAILABLE)
+
 
 class TestHeartbeatStates(TelemetryTestBase):
     def setUp(self):

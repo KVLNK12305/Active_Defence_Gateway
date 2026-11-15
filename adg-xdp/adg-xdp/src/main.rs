@@ -26,6 +26,7 @@ mod profiler;
 mod telemetry_extensions;
 mod trust;
 mod network_intelligence;
+mod permissions;
 
 use profiler::HostProfiler;
 use trust::TrustEngine;
@@ -61,10 +62,9 @@ fn wall_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn publish_heartbeat(path: &std::path::Path, hb: &heartbeat::Heartbeat) {
-    if let Err(e) = heartbeat::write_atomic(path, &hb.to_json()) {
-        warn!("Failed to write heartbeat {}: {}", path.display(), e);
-    }
+fn publish_heartbeat(path: &std::path::Path, hb: &heartbeat::Heartbeat, gid: u32) -> anyhow::Result<()> {
+    heartbeat::write_atomic_secured(path, &hb.to_json(), Some(gid))
+        .with_context(|| format!("Failed to write heartbeat to {}", path.display()))
 }
 
 /// Compute the delta between the current and previous HostStats snapshots.
@@ -134,12 +134,24 @@ async fn main() -> anyhow::Result<()> {
     let host_stats: HashMap<_, u32, HostStats> =
         HashMap::try_from(ebpf.take_map("HOST_STATS").ok_or_else(|| anyhow::anyhow!("HOST_STATS map not found"))?)?;
 
+    // Look up dedicated ADG group for secure non-root controller read access.
+    // Group lookup and permission application are strictly mandatory for telemetry readiness.
+    let adg_group_name = std::env::var("ADG_GROUP").unwrap_or_else(|_| permissions::DEFAULT_ADG_GROUP.to_string());
+    let adg_gid = permissions::lookup_group_gid(&adg_group_name)
+        .context("Failed group lookup for ADG permissions. Ensure group exists (e.g. groupadd -r adg)")?;
+
+    // Restrict bpffs directory traversal to root and the adg group (mode 0750)
+    permissions::enforce_bpffs_permissions(std::path::Path::new("/sys/fs/bpf"), adg_gid)
+        .context("Failed to enforce 0750 root:adg permissions on bpffs directory /sys/fs/bpf")?;
+
     let host_trust_map = ebpf.take_map("HOST_TRUST").ok_or_else(|| anyhow::anyhow!("HOST_TRUST map not found"))?;
     let pin_path = "/sys/fs/bpf/HOST_TRUST";
     if std::path::Path::new(pin_path).exists() {
         let _ = std::fs::remove_file(pin_path);
     }
     host_trust_map.pin(pin_path).context("Failed to pin HOST_TRUST map")?;
+    permissions::set_group_and_mode(std::path::Path::new(pin_path), adg_gid, permissions::MAP_FILE_MODE)
+        .context("Failed to set 0640 root:adg permissions on HOST_TRUST map")?;
     let mut host_trust: HashMap<_, u32, TrustEntry> = HashMap::try_from(host_trust_map)?;
 
     let ext_stats_map = ebpf.take_map("EXTENDED_HOST_STATS").ok_or_else(|| anyhow::anyhow!("EXTENDED_HOST_STATS map not found"))?;
@@ -148,6 +160,7 @@ async fn main() -> anyhow::Result<()> {
         let _ = std::fs::remove_file(ext_pin_path);
     }
     ext_stats_map.pin(ext_pin_path).context("Failed to pin EXTENDED_HOST_STATS map")?;
+    // Note: EXTENDED_HOST_STATS remains root-only (mode 0600) as no non-root component consumes it.
     let _ext_stats_bpf: HashMap<_, u32, ExtendedHostStats> = HashMap::try_from(ext_stats_map)?;
 
     let host_risk_map = ebpf.take_map("HOST_RISK").ok_or_else(|| anyhow::anyhow!("HOST_RISK map not found"))?;
@@ -156,13 +169,16 @@ async fn main() -> anyhow::Result<()> {
         let _ = std::fs::remove_file(risk_pin_path);
     }
     host_risk_map.pin(risk_pin_path).context("Failed to pin HOST_RISK map")?;
+    permissions::set_group_and_mode(std::path::Path::new(risk_pin_path), adg_gid, permissions::MAP_FILE_MODE)
+        .context("Failed to set 0640 root:adg permissions on HOST_RISK map")?;
     let mut host_risk_bpf: HashMap<_, u32, u32> = HashMap::try_from(host_risk_map)?;
 
     // Kernel IDs of the maps actually pinned by this incarnation (what the controller will open).
     let trust_map_id = aya::maps::MapInfo::from_pin(pin_path).context("HOST_TRUST map info")?.id();
     let risk_map_id = aya::maps::MapInfo::from_pin(risk_pin_path).context("HOST_RISK map info")?.id();
     let mut hb = heartbeat::Heartbeat::new(std::process::id(), get_ktime_ns(), trust_map_id, risk_map_id);
-    publish_heartbeat(&heartbeat_path, &hb);
+    publish_heartbeat(&heartbeat_path, &hb, adg_gid)
+        .context("Failed initial heartbeat publication with secured permissions")?;
 
     // Global Intelligence State
     let flow_table = Arc::new(RwLock::new(network_intelligence::flow_table::FlowTable::new(10_000, 30_000_000_000)));
@@ -431,13 +447,15 @@ async fn main() -> anyhow::Result<()> {
                 }
                 // Published only after the whole pipeline ran for every host this cycle.
                 hb.complete_cycle(outcome, get_ktime_ns(), wall_unix_ms());
-                publish_heartbeat(&heartbeat_path, &hb);
+                if let Err(e) = publish_heartbeat(&heartbeat_path, &hb, adg_gid) {
+                    warn!("Failed to publish heartbeat {}: {}", heartbeat_path.display(), e);
+                }
             }
         }
     }
 
     hb.stop(get_ktime_ns(), wall_unix_ms());
-    publish_heartbeat(&heartbeat_path, &hb);
+    let _ = publish_heartbeat(&heartbeat_path, &hb, adg_gid);
 
     // Bounded, cooperative stop of the blocking consumers; otherwise dropping the runtime waits forever.
     stop_consumers.store(true, Ordering::SeqCst);

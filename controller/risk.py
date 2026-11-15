@@ -13,6 +13,7 @@ logger = logging.getLogger("ADG-Risk")
 __NR_bpf = 321
 BPF_OBJ_GET = 7
 BPF_MAP_LOOKUP_ELEM = 1
+BPF_F_RDONLY = 8
 
 HOST_RISK_MAP_PATH = "/sys/fs/bpf/HOST_RISK"
 
@@ -57,7 +58,7 @@ class RiskStore:
         attr = BpfAttrObjGet()
         attr.pathname = ctypes.cast(ctypes.c_char_p(path_bytes), ctypes.c_void_p).value
         attr.bpf_fd = 0
-        attr.file_flags = 0
+        attr.file_flags = BPF_F_RDONLY
         return bpf_syscall(BPF_OBJ_GET, attr)
 
     def refresh(self) -> MapRefresh:

@@ -131,18 +131,142 @@ impl Heartbeat {
     }
 }
 
+/// Abstract writer for temporary file operations.
+pub trait HeartbeatWriter {
+    fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()>;
+    fn sync_all(&mut self) -> std::io::Result<()>;
+}
+
+/// Abstract filesystem operations for testable, deterministic permission and failure handling.
+pub trait HeartbeatFs {
+    fn create_dir_all(&self, path: &Path) -> std::io::Result<()>;
+    fn chown(&self, path: &Path, gid: u32) -> std::io::Result<()>;
+    fn set_permissions(&self, path: &Path, mode: u32) -> std::io::Result<()>;
+    fn create_file(&self, path: &Path) -> std::io::Result<Box<dyn HeartbeatWriter>>;
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()>;
+    fn remove_file(&self, path: &Path) -> std::io::Result<()>;
+}
+
+impl HeartbeatWriter for fs::File {
+    fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
+        Write::write_all(self, buf)
+    }
+    fn sync_all(&mut self) -> std::io::Result<()> {
+        fs::File::sync_all(self)
+    }
+}
+
+/// Production filesystem implementation using standard POSIX libc and std::fs.
+pub struct StdHeartbeatFs;
+
+impl HeartbeatFs for StdHeartbeatFs {
+    fn create_dir_all(&self, path: &Path) -> std::io::Result<()> {
+        fs::create_dir_all(path)
+    }
+
+    fn chown(&self, path: &Path, gid: u32) -> std::io::Result<()> {
+        use std::ffi::CString;
+        let path_str = path.to_str().ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("Invalid UTF-8 in path: {}", path.display()),
+            )
+        })?;
+        let c_path = CString::new(path_str).map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("Invalid CString for path '{}': {}", path.display(), e),
+            )
+        })?;
+        let ret = unsafe { libc::chown(c_path.as_ptr(), !0 as libc::uid_t, gid as libc::gid_t) };
+        if ret != 0 {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn set_permissions(&self, path: &Path, mode: u32) -> std::io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))
+    }
+
+    fn create_file(&self, path: &Path) -> std::io::Result<Box<dyn HeartbeatWriter>> {
+        let f = fs::File::create(path)?;
+        Ok(Box::new(f))
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        fs::rename(from, to)
+    }
+
+    fn remove_file(&self, path: &Path) -> std::io::Result<()> {
+        fs::remove_file(path)
+    }
+}
+
 /// Replace `path` atomically so a reader never sees a partial heartbeat.
-pub fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
+///
+/// Wraps File::create, write_all, sync_all, chown, chmod, and rename inside a single
+/// cleanup-protected operation. If any operation fails, the temporary file is removed
+/// and the original error is returned.
+pub fn write_atomic_secured_with_fs<F: HeartbeatFs>(
+    path: &Path,
+    contents: &str,
+    gid: Option<u32>,
+    fs_ops: &F,
+) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
+        fs_ops.create_dir_all(dir)?;
+        if let Some(g) = gid {
+            fs_ops.chown(dir, g)?;
+            fs_ops.set_permissions(dir, crate::permissions::HEARTBEAT_DIR_MODE)?;
+        }
     }
+
     let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
-    {
-        let mut f = fs::File::create(&tmp)?;
-        f.write_all(contents.as_bytes())?;
-        f.sync_all()?;
+    let mut tmp_created = false;
+
+    let mut op = || -> std::io::Result<()> {
+        let mut writer = fs_ops.create_file(&tmp)?;
+        tmp_created = true;
+        writer.write_all(contents.as_bytes())?;
+        writer.sync_all()?;
+        drop(writer);
+
+        if let Some(g) = gid {
+            fs_ops.chown(&tmp, g)?;
+        }
+        fs_ops.set_permissions(&tmp, crate::permissions::HEARTBEAT_FILE_MODE)?;
+        fs_ops.rename(&tmp, path)?;
+        Ok(())
+    };
+
+    match op() {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            if tmp_created {
+                if let Err(cleanup_err) = fs_ops.remove_file(&tmp) {
+                    log::warn!(
+                        "Failed to remove temporary heartbeat file '{}' after error ({}): {}",
+                        tmp.display(),
+                        e,
+                        cleanup_err
+                    );
+                }
+            }
+            Err(e)
+        }
     }
-    fs::rename(&tmp, path)
+}
+
+pub fn write_atomic_secured(path: &Path, contents: &str, gid: Option<u32>) -> std::io::Result<()> {
+    write_atomic_secured_with_fs(path, contents, gid, &StdHeartbeatFs)
+}
+
+#[allow(dead_code)]
+pub fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
+    write_atomic_secured(path, contents, None)
 }
 
 #[cfg(test)]
@@ -161,7 +285,6 @@ mod tests {
 
     #[test]
     fn test_json_matches_shared_fixture() {
-        // Cross-language contract with controller/telemetry.py (tests/test_telemetry.py reads the same file).
         let fixture = include_str!("../../../tests/fixtures/heartbeat_v1.json");
         assert_eq!(fixture_heartbeat().to_json(), fixture);
     }
@@ -169,7 +292,7 @@ mod tests {
     #[test]
     fn test_incarnation_changes_across_restarts() {
         let a = Heartbeat::new(4242, 1_000, 1, 2);
-        let b = Heartbeat::new(4242, 2_000, 3, 4); // PID reused, later start
+        let b = Heartbeat::new(4242, 2_000, 3, 4);
         assert_ne!(a.incarnation, b.incarnation);
     }
 
@@ -196,7 +319,6 @@ mod tests {
 
     #[test]
     fn test_flow_event_input_problems_mark_only_risk() {
-        // Heartbeat keeps advancing, but risk must not be reported healthy on incomplete input.
         let ok = CycleOutcome { hosts: 1, flow_consumers_alive: 4, flow_consumers_expected: 4, ..Default::default() };
         assert!(ok.trust_ok() && ok.risk_ok());
         let dead_consumer = CycleOutcome { flow_consumers_alive: 3, ..ok };
@@ -220,11 +342,250 @@ mod tests {
         write_atomic(&path, "first\n").unwrap();
         write_atomic(&path, "second\n").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "second\n");
+        use std::os::unix::fs::PermissionsExt;
+        let perms = fs::metadata(&path).unwrap().permissions();
+        assert_eq!(perms.mode() & 0o777, 0o640);
         let leftovers: Vec<_> = fs::read_dir(path.parent().unwrap()).unwrap()
             .filter_map(|e| e.ok())
             .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
             .collect();
         assert!(leftovers.is_empty());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_write_atomic_secured_with_valid_gid() {
+        let my_gid = unsafe { libc::getgid() };
+        let dir = std::env::temp_dir().join(format!("adg-hb-secured-{}", std::process::id()));
+        let path = dir.join("run").join("heartbeat.json");
+        let res = write_atomic_secured(&path, "payload\n", Some(my_gid));
+        assert!(res.is_ok(), "Expected write_atomic_secured to succeed with my_gid: {:?}", res);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "payload\n");
+        use std::os::unix::fs::PermissionsExt;
+        let perms = fs::metadata(&path).unwrap().permissions();
+        assert_eq!(perms.mode() & 0o777, 0o640);
+        let dir_perms = fs::metadata(&dir.join("run")).unwrap().permissions();
+        assert_eq!(dir_perms.mode() & 0o777, 0o750);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // --- Deterministic Fault Injection & Abstraction Tests ---
+
+    struct MockWriter {
+        fail_write: bool,
+        fail_sync: bool,
+        real_file: fs::File,
+    }
+
+    impl HeartbeatWriter for MockWriter {
+        fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
+            if self.fail_write {
+                return Err(std::io::Error::new(std::io::ErrorKind::Other, "simulated write_all failure"));
+            }
+            Write::write_all(&mut self.real_file, buf)
+        }
+
+        fn sync_all(&mut self) -> std::io::Result<()> {
+            if self.fail_sync {
+                return Err(std::io::Error::new(std::io::ErrorKind::Other, "simulated sync_all failure"));
+            }
+            fs::File::sync_all(&self.real_file)
+        }
+    }
+
+    #[derive(Default)]
+    struct FaultInjectingFs {
+        fail_parent_chown: bool,
+        fail_parent_chmod: bool,
+        fail_write: bool,
+        fail_sync: bool,
+        fail_tmp_chown: bool,
+        fail_tmp_chmod: bool,
+        fail_rename: bool,
+        fail_remove: bool,
+    }
+
+    impl HeartbeatFs for FaultInjectingFs {
+        fn create_dir_all(&self, path: &Path) -> std::io::Result<()> {
+            StdHeartbeatFs.create_dir_all(path)
+        }
+
+        fn chown(&self, path: &Path, gid: u32) -> std::io::Result<()> {
+            let path_str = path.to_string_lossy();
+            if self.fail_parent_chown && !path_str.contains(".tmp.") {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "simulated parent chown failure"));
+            }
+            if self.fail_tmp_chown && path_str.contains(".tmp.") {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "simulated tmp chown failure"));
+            }
+            StdHeartbeatFs.chown(path, gid)
+        }
+
+        fn set_permissions(&self, path: &Path, mode: u32) -> std::io::Result<()> {
+            let path_str = path.to_string_lossy();
+            if self.fail_parent_chmod && !path_str.contains(".tmp.") {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "simulated parent chmod failure"));
+            }
+            if self.fail_tmp_chmod && path_str.contains(".tmp.") {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "simulated tmp chmod failure"));
+            }
+            StdHeartbeatFs.set_permissions(path, mode)
+        }
+
+        fn create_file(&self, path: &Path) -> std::io::Result<Box<dyn HeartbeatWriter>> {
+            let real = fs::File::create(path)?;
+            Ok(Box::new(MockWriter {
+                fail_write: self.fail_write,
+                fail_sync: self.fail_sync,
+                real_file: real,
+            }))
+        }
+
+        fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+            if self.fail_rename {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "simulated rename failure"));
+            }
+            StdHeartbeatFs.rename(from, to)
+        }
+
+        fn remove_file(&self, path: &Path) -> std::io::Result<()> {
+            if self.fail_remove {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "simulated remove_file failure"));
+            }
+            StdHeartbeatFs.remove_file(path)
+        }
+    }
+
+    fn assert_deterministic_failure(fault_fs: FaultInjectingFs, expected_err_substring: &str) {
+        let dir = std::env::temp_dir().join(format!("adg-fault-test-{}-{}", std::process::id(), fastrand()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("heartbeat.json");
+        let initial_payload = "original_unmodified_content\n";
+        fs::write(&path, initial_payload.as_bytes()).unwrap();
+
+        let my_gid = unsafe { libc::getgid() };
+        let res = write_atomic_secured_with_fs(&path, "new_corrupt_content\n", Some(my_gid), &fault_fs);
+
+        assert!(res.is_err(), "Expected operation to fail with error");
+        let err = res.unwrap_err();
+        assert!(
+            err.to_string().contains(expected_err_substring),
+            "Expected error '{}', got '{}'",
+            expected_err_substring,
+            err
+        );
+
+        // Original target file must remain unmodified
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            initial_payload,
+            "Target file should be untouched after failure"
+        );
+
+        // No temporary files must remain on disk
+        let leftovers: Vec<_> = fs::read_dir(&dir).unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(leftovers.is_empty(), "Temporary file leaked: {:?}", leftovers);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn fastrand() -> u64 {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos() as u64
+    }
+
+    #[test]
+    fn test_parent_directory_chown_failure() {
+        assert_deterministic_failure(
+            FaultInjectingFs { fail_parent_chown: true, ..Default::default() },
+            "simulated parent chown failure",
+        );
+    }
+
+    #[test]
+    fn test_parent_directory_chmod_failure() {
+        assert_deterministic_failure(
+            FaultInjectingFs { fail_parent_chmod: true, ..Default::default() },
+            "simulated parent chmod failure",
+        );
+    }
+
+    #[test]
+    fn test_temporary_file_chown_failure() {
+        assert_deterministic_failure(
+            FaultInjectingFs { fail_tmp_chown: true, ..Default::default() },
+            "simulated tmp chown failure",
+        );
+    }
+
+    #[test]
+    fn test_temporary_file_chmod_failure() {
+        assert_deterministic_failure(
+            FaultInjectingFs { fail_tmp_chmod: true, ..Default::default() },
+            "simulated tmp chmod failure",
+        );
+    }
+
+    #[test]
+    fn test_temporary_file_write_failure() {
+        assert_deterministic_failure(
+            FaultInjectingFs { fail_write: true, ..Default::default() },
+            "simulated write_all failure",
+        );
+    }
+
+    #[test]
+    fn test_temporary_file_sync_failure() {
+        assert_deterministic_failure(
+            FaultInjectingFs { fail_sync: true, ..Default::default() },
+            "simulated sync_all failure",
+        );
+    }
+
+    #[test]
+    fn test_temporary_file_rename_failure() {
+        assert_deterministic_failure(
+            FaultInjectingFs { fail_rename: true, ..Default::default() },
+            "simulated rename failure",
+        );
+    }
+
+    #[test]
+    fn test_cleanup_failure_preserves_original_operation_error() {
+        let dir = std::env::temp_dir().join(format!("adg-cleanup-fail-test-{}-{}", std::process::id(), fastrand()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("heartbeat.json");
+        let initial_payload = "original_unmodified_content\n";
+        fs::write(&path, initial_payload.as_bytes()).unwrap();
+
+        let fault_fs = FaultInjectingFs {
+            fail_write: true,
+            fail_remove: true,
+            ..Default::default()
+        };
+
+        let my_gid = unsafe { libc::getgid() };
+        let res = write_atomic_secured_with_fs(&path, "new_corrupt_content\n", Some(my_gid), &fault_fs);
+
+        assert!(res.is_err(), "Expected write to fail");
+        let err = res.unwrap_err();
+        // Crucial invariant: original error from write_all is preserved despite remove_file failing
+        assert!(
+            err.to_string().contains("simulated write_all failure"),
+            "Expected original operation error 'simulated write_all failure', got: {}",
+            err
+        );
+
+        // Crucial invariant: destination file is unchanged
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            initial_payload,
+            "Destination file must remain untouched"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

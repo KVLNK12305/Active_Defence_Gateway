@@ -1,0 +1,12 @@
+# Active Defense Gateway (ADG) - Python Dependencies
+# Note: os-ken 3.1.1 is required for the osken-manager CLI.
+# Recommended Python version: 3.10
+os-ken==3.1.1
+mininet @ git+https://github.com/mininet/mininet.git@master
+matplotlib>=3.8.0
+psutil>=5.9.0
+scapy>=2.5.0
+requests>=2.31.0
+ovs>=3.0.0
+eventlet>=0.33.0
+greenlet>=3.0.0

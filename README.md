@@ -48,24 +48,71 @@ The ADG evaluates traffic continuously, allowing it to adapt to complex, multi-s
 
 ## **4. Quick Start / Installation**
 
-### **Prerequisites**
-- Ubuntu 22.04 LTS (or compatible Linux)
-- Rust Toolchain (`cargo`, `rustc`)
-- Python 3.10+ with `os-ken` installed
-- Mininet & Open vSwitch (OVS)
+### **1. Prerequisites**
+- **Operating System:** Arch Linux (Kernel with eBPF/XDP support)
+- **Rust Toolchain:** `cargo`, `rustc` (nightly toolchain with `rust-src` for Aya)
+- **Python Environment:** Python 3.10+ in `.venv` with `os-ken` installed
+- **Network Tools:** Open vSwitch (`openvswitch`), Mininet
 
-### **Compiling the eBPF Observation Plane**
+### **2. Host Setup**
+Run the host setup script to install dependencies, configure Open vSwitch, create the dedicated `adg` security group, and enforce persistent traversal permissions (`0750 root:adg`) on `/sys/fs/bpf`:
+```bash
+sudo ./scripts/setup_host.sh
+```
+If your user was newly added to the `adg` group, activate group membership in your active shell:
+```bash
+newgrp adg
+```
+
+### **3. Build**
+Compile the eBPF observation plane daemon:
 ```bash
 cd adg-xdp
 cargo build --release
-sudo target/release/adg-xdp --iface <network_interface>
+cd ..
 ```
-*Note: The Rust daemon must be run with `sudo` to pin the `HOST_TRUST` map to the sysfs.*
+*The compiled binary is placed at `adg-xdp/target/release/adg-xdp`.*
 
-### **Running the Python Enforcement Plane**
-```bash
-osken-manager controller/adg_controller.py
-```
+### **4. Runtime Startup**
+ADG components must be started in the following 3-step order:
+
+1. **Step 1: Start Mininet (Creates Switch and Interface `s1-eth1`)**
+   ```bash
+   sudo mn --topo single,2 --mac --switch ovs,protocols=OpenFlow13 --controller remote,ip=127.0.0.1,port=6653
+   ```
+2. **Step 2: Start the Observation Plane Daemon (`adg-xdp`)**
+   ```bash
+   sudo adg-xdp/target/release/adg-xdp --iface s1-eth1
+   ```
+   *The Rust daemon runs as root to attach XDP to `s1-eth1` and pin `/sys/fs/bpf/HOST_TRUST` & `/sys/fs/bpf/HOST_RISK` with `0640 root:adg` permissions.*
+3. **Step 3: Start the Enforcement Plane Controller (`osken-manager`)**
+   ```bash
+   osken-manager controller/adg_controller.py
+   ```
+   *The controller runs as a normal user (in group `adg`), opening the pinned maps read-only (`BPF_F_RDONLY`) and connecting to Open vSwitch.*
+
+### **5. Brief Troubleshooting**
+- **Open vSwitch not running:**
+  ```bash
+  sudo systemctl status ovs-vswitchd.service
+  sudo ovs-vsctl show
+  ```
+- **BPF filesystem permissions:**
+  Verify that `/sys/fs/bpf` has mode `0750` and is owned by `root:adg`:
+  ```bash
+  ls -ld /sys/fs/bpf
+  ```
+- **Controller permission denied on maps:**
+  Verify that your user is in the `adg` group and pinned maps are group-readable:
+  ```bash
+  id
+  ls -la /sys/fs/bpf/HOST_*
+  ```
+- **Telemetry freshness errors / degraded mode:**
+  Check daemon heartbeat freshness in `/run/adg/heartbeat.json`:
+  ```bash
+  cat /run/adg/heartbeat.json
+  ```
 
 ### **Generating Evaluation Metrics (Thesis Validation)**
 Thesis figures are regenerated from recorded experiment evidence (needs `matplotlib` and `tcpdump`):

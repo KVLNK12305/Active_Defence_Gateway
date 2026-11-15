@@ -20,6 +20,16 @@ SIGHUP/INT/KILL/TERM aimed at a run process is attributed (sender pid/comm) via 
 """
 import json, os, re, subprocess, sys, threading, time, datetime
 from pathlib import Path
+from typing import Any, Dict
+
+# Ensure execution in .venv where mininet and os-ken are installed
+_repo_root = Path(__file__).resolve().parent.parent
+_venv_python = _repo_root / ".venv" / "bin" / "python"
+if _venv_python.exists() and os.path.abspath(sys.executable) != str(_venv_python):
+    try:
+        import mininet.net
+    except ImportError:
+        os.execv(str(_venv_python), [str(_venv_python)] + sys.argv)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from live_harness import (LiveRun, Interrupted, SignalTracer, ensure_own_session, run_bounded,
@@ -177,7 +187,8 @@ def scenario(run: LiveRun, state):
     # P0 benign
     state["phase"] = "p0_benign"
     run.mark("p0_start")
-    (out / "ping_p0.txt").write_text(h1.cmd("ping -c 3 -i 0.5 -w 10 %s" % H2))
+    p0_out = h1.cmd("ping -c 3 -i 0.5 -w 10 %s" % H2)
+    (out / "ping_p0.txt").write_text(p0_out or "")
     time.sleep(3)
     run.mark("p0_rules", adg_rules(flows()))
 
@@ -197,9 +208,13 @@ def scenario(run: LiveRun, state):
     run.stop("daemon1")
     run.mark("hb_after_daemon1_stop", read_hb())
     run.stop("attack_ping")
-    out_bytes = b""
+    out_bytes: bytes = b""
     try:
-        out_bytes, _ = attack.communicate(timeout=5)
+        raw_out, _ = attack.communicate(timeout=5)
+        if isinstance(raw_out, bytes):
+            out_bytes = raw_out
+        elif isinstance(raw_out, str):
+            out_bytes = raw_out.encode()
     except Exception:
         pass
     (out / "ping_p1_attack.txt").write_bytes(out_bytes)
@@ -211,7 +226,8 @@ def scenario(run: LiveRun, state):
     # P3 recovery: benign traffic lets daemon #2 score h1
     state["phase"] = "p3_recovery"
     run.mark("p3_start")
-    (out / "ping_p3.txt").write_text(h1.cmd("ping -c 16 -i 0.5 -w 20 %s" % H2))
+    p3_out = h1.cmd("ping -c 16 -i 0.5 -w 20 %s" % H2)
+    (out / "ping_p3.txt").write_text(p3_out or "")
     time.sleep(3)
     run.mark("p3_end")
     (out / "final_flows.txt").write_text(flows())
@@ -268,7 +284,7 @@ def analyse(run: LiveRun, state):
     # Daemon 2 start & new maps
     if "daemon2_ready" in ev:
         ids1, ids2 = ev.get("daemon1_map_ids"), ev.get("daemon2_map_ids")
-        checks["daemon2_new_maps"] = bool(ids1 and ids2) and set(ids1).isdisjoint(ids2)
+        checks["daemon2_new_maps"] = bool(ids1 and ids2 and set(ids1 or []).isdisjoint(ids2 or []))
     else:
         checks["daemon2_new_maps"] = "NOT_RUN"
 
@@ -357,7 +373,7 @@ def main():
     run.mark("harness_session", {"pid": os.getpid(), "sid": os.getsid(0), "pgid": os.getpgid(0)})
     tracer = SignalTracer(run, "adg_" + run_dir.name)
     tracer.start()
-    state = {"phase": "init"}
+    state: Dict[str, Any] = {"phase": "init"}
     try:
         scenario(run, state)
     except Interrupted as e:
