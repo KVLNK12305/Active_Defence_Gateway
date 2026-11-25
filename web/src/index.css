@@ -1,99 +1,119 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --bg-primary: #04070e;
-    --bg-secondary: #0a0f1d;
-    --cyan: #38bdf8;
-    --cyan-glow: rgba(56, 189, 248, 0.25);
-    --emerald: #10b981;
-    --amber: #f59e0b;
-    --rose: #f43f5e;
-    --violet: #8b5cf6;
-  }
-
   html {
     scroll-behavior: smooth;
-    background-color: var(--bg-primary);
-    color: #f8fafc;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #09090b;
+    color: #e4e4e7;
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     min-height: 100vh;
     overflow-x: hidden;
-    background: 
-      radial-gradient(circle at 50% 0%, rgba(14, 116, 144, 0.15), transparent 55%),
-      radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.08), transparent 45%),
-      radial-gradient(circle at 15% 70%, rgba(56, 189, 248, 0.06), transparent 50%),
-      var(--bg-primary);
+    background: #09090b;
+  }
+
+  ::selection {
+    background: rgba(228, 228, 231, 0.15);
+    color: #fff;
   }
 
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #04070e;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
-    border-radius: 4px;
+    background: #27272a;
+    border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: #3f3f46;
   }
 }
 
 @layer components {
-  .glass-panel {
-    background: rgba(10, 15, 29, 0.8);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 1rem;
-    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  /* Clean card — no glassmorphism, just subtle border */
+  .card {
+    background: #18181b;
+    border: 1px solid #27272a;
+    border-radius: 0.75rem;
+    transition: border-color 0.2s ease;
+  }
+  .card:hover {
+    border-color: #3f3f46;
   }
 
-  .glass-panel:hover {
-    border-color: rgba(56, 189, 248, 0.25);
-    box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.6), 0 0 25px rgba(56, 189, 248, 0.15);
+  /* Monospace label utility */
+  .mono {
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
   }
 
-  .cyber-gradient-text {
-    background: linear-gradient(135deg, #38bdf8 0%, #818cf8 50%, #c084fc 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+  /* Section divider */
+  .section-divider {
+    border-top: 1px solid #27272a;
   }
 
-  .code-font {
-    font-family: 'Fira Code', monospace;
+  /* Tag / chip */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.025em;
+    border: 1px solid #27272a;
+    background: transparent;
+    color: #a1a1aa;
+    transition: all 0.15s ease;
+  }
+
+  .chip-active {
+    border-color: #e4e4e7;
+    color: #e4e4e7;
+    background: rgba(228, 228, 231, 0.05);
+  }
+
+  /* Code block */
+  .code-block {
+    background: #09090b;
+    border: 1px solid #27272a;
+    border-radius: 0.5rem;
+    overflow: hidden;
   }
 }
 
-/* Custom styled range slider thumb */
+/* Range slider — minimal */
 input[type="range"] {
   -webkit-appearance: none;
   width: 100%;
-  height: 6px;
-  border-radius: 4px;
-  background: #1e293b;
+  height: 4px;
+  border-radius: 2px;
+  background: #27272a;
   outline: none;
   cursor: pointer;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #38bdf8;
+  background: #e4e4e7;
   cursor: pointer;
-  box-shadow: 0 0 12px #38bdf8;
   transition: transform 0.1s ease;
 }
 input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.18);
+  transform: scale(1.15);
 }

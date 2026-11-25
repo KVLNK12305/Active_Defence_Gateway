@@ -1,64 +1,59 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Zap, ExternalLink } from 'lucide-react';
 
 export default function Navbar({ activeSection }) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
-    };
+    const handleScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   const navItems = [
     { id: 'overview', label: 'Overview' },
-    { id: 'research', label: "5 W's & Rationale" },
+    { id: 'research', label: 'Research' },
     { id: 'pipeline', label: 'Architecture' },
     { id: 'simulator', label: 'Simulator' },
-    { id: 'mtd', label: 'MTD & NAT' },
-    { id: 'tarpit', label: 'Tarpit Deception' },
+    { id: 'mtd', label: 'MTD' },
+    { id: 'tarpit', label: 'Tarpit' },
     { id: 'benchmarks', label: 'Benchmarks' },
     { id: 'glossary', label: 'Glossary' },
   ];
 
   return (
     <header
-      className={`sticky top-0 z-50 py-3 transition-all duration-300 border-b ${
+      className={`sticky top-0 z-50 transition-all duration-200 ${
         scrolled
-          ? 'bg-slate-950/90 backdrop-blur-md border-sky-500/20 shadow-lg shadow-black/40'
-          : 'bg-slate-950/60 backdrop-blur-sm border-white/5'
+          ? 'bg-surface-0/80 backdrop-blur-md border-b border-border'
+          : 'bg-transparent border-b border-transparent'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+      <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
         {/* Brand */}
-        <div className="flex items-center gap-3">
-          <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500/20 to-teal-500/40 border border-sky-400/40 flex items-center justify-center shadow-md shadow-sky-500/20">
-            <Shield className="text-sky-400 w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-md bg-surface-1 border border-border flex items-center justify-center text-xs font-bold text-accent">
+            ⛨
           </div>
-          <div className="flex flex-col">
-            <span className="font-extrabold text-base tracking-tight text-white">
-              Active Defence Gateway
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold text-sm text-white tracking-tight">
+              ADG
             </span>
-            <span className="text-[11px] code-font text-sky-400 font-semibold tracking-wide">
-              ADG v0.3.1 (Phase 3 Verified)
+            <span className="text-[11px] mono text-dim font-medium">
+              v0.3.2
             </span>
           </div>
         </div>
 
-        {/* Navigation Menu */}
-        <nav className="hidden lg:flex items-center gap-1">
+        {/* Navigation */}
+        <nav className="hidden lg:flex items-center gap-0.5">
           {navItems.map((item) => (
             <a
               key={item.id}
               href={`#${item.id}`}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+              className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors duration-150 ${
                 activeSection === item.id
-                  ? 'text-sky-400 bg-sky-500/10 border border-sky-500/20'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+                  ? 'text-white bg-surface-2/60'
+                  : 'text-dim hover:text-muted'
               }`}
             >
               {item.label}
@@ -66,18 +61,17 @@ export default function Navbar({ activeSection }) {
           ))}
         </nav>
 
-        {/* CTA Button */}
+        {/* Status */}
         <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full text-xs code-font bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            316/316 Tests Pass
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] mono text-dim">
+            <span className="w-1.5 h-1.5 rounded-full bg-green animate-pulse-dot" />
+            316/316
           </div>
           <a
             href="#simulator"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 shadow-md shadow-sky-500/30 transition-all duration-200 transform hover:-translate-y-0.5"
+            className="px-3 py-1.5 rounded-md text-xs font-medium text-surface-0 bg-accent hover:bg-white transition-colors duration-150"
           >
-            <Zap className="w-3.5 h-3.5" />
-            Launch Simulator
+            Simulator →
           </a>
         </div>
       </div>

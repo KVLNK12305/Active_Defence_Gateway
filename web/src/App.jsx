@@ -32,16 +32,23 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#04070e] text-slate-100 selection:bg-sky-500 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-surface-0 text-accent">
       <Navbar activeSection={activeSection} />
       <main className="flex-1">
         <Hero />
+        <div className="section-divider max-w-6xl mx-auto" />
         <ResearchGradeRationale />
+        <div className="section-divider max-w-6xl mx-auto" />
         <PipelineExplorer />
+        <div className="section-divider max-w-6xl mx-auto" />
         <LiveSimulator />
+        <div className="section-divider max-w-6xl mx-auto" />
         <MtdVisualizer />
+        <div className="section-divider max-w-6xl mx-auto" />
         <TarpitDynamics />
+        <div className="section-divider max-w-6xl mx-auto" />
         <BenchmarkMatrix />
+        <div className="section-divider max-w-6xl mx-auto" />
         <GlossarySection />
       </main>
       <Footer />

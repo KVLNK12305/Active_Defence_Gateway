@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { GLOSSARY_TERMS } from '../data/adgData';
-import { BookOpen, Search, X } from 'lucide-react';
 
 export default function GlossarySection() {
   const [search, setSearch] = useState('');
@@ -28,51 +27,39 @@ export default function GlossarySection() {
   });
 
   return (
-    <section id="glossary" className="py-20 relative">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section id="glossary" className="py-20">
+      <div className="max-w-6xl mx-auto px-6">
         {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-12">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold code-font bg-sky-500/10 border border-sky-500/30 text-sky-400 uppercase tracking-widest mb-3">
-            <BookOpen className="w-3.5 h-3.5" /> Knowledge Base &amp; Primer
+        <div className="mb-12">
+          <span className="chip mono text-[10px] uppercase tracking-widest mb-3 inline-flex">
+            Knowledge Base
           </span>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-4">
-            Technical Glossary &amp; Fundamental Definitions
+          <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mb-3">
+            Technical glossary &amp; definitions
           </h2>
-          <p className="text-slate-400 text-base leading-relaxed">
-            A comprehensive manual of the low-level kernel, SDN orchestration, and deceptive defense primitives powering the Active Defence Gateway.
+          <p className="text-sm text-muted max-w-2xl leading-relaxed">
+            Kernel, SDN, and deceptive defense primitives powering the Active Defence Gateway.
           </p>
         </div>
 
-        {/* Search & Category Filter Controls */}
-        <div className="max-w-3xl mx-auto mb-10">
-          <div className="relative flex items-center mb-4">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5" />
-            <input
-              type="text"
-              placeholder="Search concepts (e.g. eBPF, XDP, MTD, NAT, EWMA, MAC poisoning)..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-10 py-3 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-400 text-sm focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400 transition-all"
-            />
-            {search && (
-              <button
-                onClick={() => setSearch('')}
-                className="absolute right-3.5 text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-1.5">
+        {/* Search & Filter */}
+        <div className="max-w-2xl mb-8">
+          <input
+            type="text"
+            placeholder="Search concepts..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full px-4 py-2.5 rounded-lg bg-surface-1 border border-border text-sm text-white placeholder-dim focus:outline-none focus:border-surface-3 transition-colors mb-3"
+          />
+          <div className="flex flex-wrap gap-1.5">
             {categories.map((cat) => (
               <button
                 key={cat}
                 onClick={() => setActiveCategory(cat)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-all duration-150 ${
                   activeCategory === cat
-                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                    : 'bg-slate-900/60 text-slate-400 border border-white/5 hover:text-white hover:border-slate-700'
+                    ? 'bg-surface-2 text-white'
+                    : 'text-dim hover:text-muted'
                 }`}
               >
                 {cat}
@@ -81,44 +68,36 @@ export default function GlossarySection() {
           </div>
         </div>
 
-        {/* Glossary Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {/* Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((item) => (
-            <div key={item.id} className="glass-panel p-5 flex flex-col justify-between border border-white/10 hover:border-sky-500/30">
+            <div key={item.id} className="card p-4 flex flex-col justify-between">
               <div>
-                <div className="flex justify-between items-start gap-2 mb-2.5">
-                  <h3 className="text-sm font-bold text-white leading-snug">
+                <div className="flex justify-between items-start gap-2 mb-2">
+                  <h3 className="text-sm font-semibold text-white leading-snug">
                     {item.term}
                   </h3>
-                  <span className="px-2 py-0.5 rounded text-[10px] code-font font-bold bg-sky-500/10 border border-sky-500/20 text-sky-400 whitespace-nowrap">
-                    {item.category}
-                  </span>
+                  <span className="chip mono text-[9px] flex-shrink-0">{item.category}</span>
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed mb-4">
+                <p className="text-xs text-muted leading-relaxed mb-3">
                   {item.definition}
                 </p>
               </div>
-
-              <div className="p-3 rounded-lg bg-slate-950/70 border-l-2 border-l-sky-400 text-[11px] text-slate-300">
-                <span className="text-[10px] uppercase tracking-wider code-font font-bold text-sky-400 block mb-1">
-                  Relevance to ADG Architecture:
-                </span>
+              <div className="p-3 rounded-md bg-surface-0 border-l-2 border-l-surface-3 text-[11px] text-dim leading-relaxed">
+                <span className="text-[9px] uppercase tracking-wider mono block mb-0.5">ADG Relevance</span>
                 <p>{item.detail}</p>
               </div>
             </div>
           ))}
 
           {filtered.length === 0 && (
-            <div className="col-span-full text-center py-12 text-slate-400 text-sm">
-              <p>No glossary entries found matching "{search}" in category "{activeCategory}".</p>
+            <div className="col-span-full text-center py-12 text-dim text-sm">
+              <p>No entries match "{search}" in "{activeCategory}".</p>
               <button
-                onClick={() => {
-                  setSearch('');
-                  setActiveCategory('All');
-                }}
-                className="mt-3 px-4 py-1.5 rounded-lg text-xs font-semibold code-font bg-slate-900 border border-white/10 text-sky-400"
+                onClick={() => { setSearch(''); setActiveCategory('All'); }}
+                className="mt-3 px-4 py-1.5 rounded-md text-xs font-medium mono border border-border text-muted hover:text-white transition-colors"
               >
-                Reset All Filters
+                Reset Filters
               </button>
             </div>
           )}
