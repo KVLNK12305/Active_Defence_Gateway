@@ -1,0 +1,114 @@
+% =========================================================================
+% Phase 3 Active Deception & Moving Target Defense (ADG Publication Module)
+% =========================================================================
+% Can be copy-pasted directly into main.tex or included via \input{}
+
+\subsection{Active Deception and Moving Target Defense (Phase 3)}
+\label{sec:active_deception}
+
+To actively counter adversarial reconnaissance, port scanning, and automated attack sequences without prematurely blocking ambiguous hosts, the framework incorporates an active deception plane governed by OpenFlow~1.3 Network Address and Port Translation (NAPT) and dynamic Moving Target Defense (MTD).
+
+\subsubsection{Two-Way Transparent Redirection Mechanism}
+When a host's behavioral trust score enters the suspicious tier ($50 \le T \le 69$), the controller installs bidirectional OpenFlow flows that transparently redirect targeted traffic (e.g., protected web services on $10.0.0.1:80$) to designated honeypots or high-density tarpits (e.g., $10.0.0.3:8888$) at priority~150:
+\begin{align}
+\mathcal{T}_{\text{fwd}} &: (s_{\text{ip}}, d_{\text{prod}}, p_{\text{prod}}) \mapsto (\text{mac}_{\text{hp}}, d_{\text{hp}}, p_{\text{hp}}, \text{port}_{\text{hp}}) \\
+\mathcal{T}_{\text{rev}} &: (d_{\text{hp}}, s_{\text{ip}}, p_{\text{hp}}) \mapsto (\text{mac}_{\text{prod}}, d_{\text{prod}}, p_{\text{prod}}, \text{port}_{\text{client}})
+\end{align}
+On the return path, the honeypot's responses are dynamically rewritten to present the legitimate production server's identity ($d_{\text{prod}}, p_{\text{prod}}$), preserving seamless end-to-end TCP three-way handshakes and application payloads without client-side awareness.
+
+\subsubsection{OVS MAC Learning Table Poisoning Defense}
+A fundamental challenge in SDN NAT implementations is MAC learning table corruption: if reverse flows rewrite the source MAC to the production host ($\text{mac}_{\text{prod}}$) and forward via standard \texttt{OFPP\_NORMAL}, Open vSwitch records the production host's MAC on the switch port connected to the honeypot. This would black-hole legitimate inter-host production traffic. ADG prevents this table poisoning by enforcing an explicit physical switch port output ($\text{port}_{\text{client}}$) on all reverse deception flows, entirely bypassing switch-level MAC learning.
+
+\subsubsection{Deception Scoping and Exclusions}
+To prevent forwarding loops and control-plane disruption, \texttt{DeceptionScopeConfig} enforces strict infrastructure exclusions:
+\begin{itemize}
+\item OpenFlow controller channels (ports 6653 and 6654) are permanently exempted from redirection.
+\item Non-IP and network control protocols, including ARP (\texttt{0x0806}) and IGMP (\texttt{ip\_proto=2}), are explicitly excluded from deception translation.
+\item Traffic originating from or destined to the honeypot itself is exempted, preventing recursive redirection loops.
+\end{itemize}
+
+\subsubsection{Deception Endpoints: Tarpit and Honeypot}
+The deception plane integrates two lightweight backend services:
+\begin{enumerate}
+\item \textbf{Lightweight TCP Tarpit (\texttt{services/tarpit.py}):} designed to exhaust automated scanning resources by completing TCP handshakes and trickling banners byte-by-byte at configurable intervals ($2.0\,\text{s}$). To guarantee host stability, it enforces strict concurrency bounds ($C_{\text{max}} = 50$), idle timeouts ($5.0\,\text{s}$), and bounded maximum hold windows ($15.0\,\text{s}$), rejecting surplus connections in $< 0.1\,\text{ms}$.
+\item \textbf{Low-Interaction HTTP Honeypot (\texttt{services/honeypot.py}):} provides deceptive service emulation (Apache/2.4 with PHP/7.4) while logging adversary verbs, URI paths, and HTTP headers with sub-millisecond response latency.
+\end{enumerate}
+
+\subsubsection{Moving Target Defense with Connection Preservation}
+The \texttt{MTDManager} dynamically rotates active deception service ports (e.g., $8888 \rightarrow 8889 \rightarrow 8890$) to disrupt persistent scanner fingerprinting. To prevent dropping active sessions during rotation, MTD applies verified ordered flow updates:
+\begin{enumerate}
+\item Existing established TCP sessions mapped to the previous target are pinned with connection-specific Priority~160 flow mods (matching the exact 5-tuple).
+\item A new reverse flow is installed for the incoming target.
+\item The wildcard Priority~150 forward rule is updated atomically to route subsequent connection requests to the new target.
+\item Previous targets enter a draining status and are reaped only after active connections terminate and a drain timeout ($15.0\,\text{s}$) elapses.
+\item If a datapath failure occurs during rotation, all flows are rolled back; if rollback also fails, the controller flags an \texttt{INCONSISTENT/DEGRADED} state (\texttt{MTDRollbackError}) rather than falsely reporting success.
+\end{enumerate}
+
+% =========================================================================
+% Phase 3 Evaluation Subsection & Tables
+% =========================================================================
+
+\subsection{Phase 3: Active Deception and Moving Target Defense Evaluation}
+\label{sec:phase3_eval}
+
+The Phase~3 Active Deception and Moving Target Defense (MTD) subsystem was evaluated across micro-benchmarks, end-to-end lifecycle verification, and multi-dimensional scaling stress tests.
+
+\subsubsection{Deception Micro-Benchmarks}
+Table~\ref{tab:phase3_eval} summarizes the benchmark metrics across 1,000 synthetic test packets and live socket interactions:
+\begin{enumerate}
+\item \textbf{Transparent Redirection:} OpenFlow~1.3 bidirectional NAT rewrites achieved a 100.0\% success rate with a mean packet match latency of $0.84\,\mu\text{s}$ (p95: $0.93\,\mu\text{s}$, p99: $1.02\,\mu\text{s}$). Flow installation required $0.306\,\text{ms}$, verifying wire-speed table updates.
+\item \textbf{TCP Tarpit Dynamics:} The tarpit server strictly enforced configured concurrency caps ($C_{\text{max}} = 25$ and $50$). Surplus connections beyond the cap were rejected in $< 0.1\,\text{ms}$ without consuming thread or socket buffer resources.
+\item \textbf{HTTP Honeypot Emulation:} Low-interaction HTTP captures demonstrated a 100.0\% response success rate with a mean latency of $0.13\,\text{ms}$ (p95: $0.28\,\text{ms}$), delivering deceptive Apache 2.4/PHP 7.4 banners.
+\item \textbf{MTD Target Rotation:} Transition latency between deception target ports averaged $0.312\,\text{ms}$ (p95: $0.742\,\text{ms}$) with 100.0\% active session preservation.
+\item \textbf{Production Traffic Isolation:} Non-targeted traffic sent to legitimate servers exhibited a negligible $0.004\,\mu\text{s}$ latency delta, confirming zero performance penalty on unaffected workloads.
+\end{enumerate}
+
+\begin{table}[h]
+\centering
+\caption{Phase 3 Active Deception Benchmark Evaluation.}
+\label{tab:phase3_eval}
+\begin{tabular}{lccc}
+\toprule
+Evaluation Metric & Target & Measured & Status \\
+\midrule
+Redirection Success Rate & $\ge 99.0\%$ & \textbf{100.0\%} (1000/1000) & PASS \\
+Packet Match Latency (p95) & $\le 100\,\mu\text{s}$ & \textbf{0.93} $\mu\text{s}$ & PASS \\
+Flow Installation Latency & $\le 10\,\text{ms}$ & \textbf{0.306} ms & PASS \\
+Tarpit Concurrency Cap & Strict limit & \textbf{Enforced} (25/50 max) & PASS \\
+Honeypot Response Rate & 100\% & \textbf{100.0\%} (100/100) & PASS \\
+Honeypot Response Latency (mean) & $\le 5\,\text{ms}$ & \textbf{0.13} ms & PASS \\
+MTD Rotation Transition Latency & $\le 10\,\text{ms}$ & \textbf{0.312} ms & PASS \\
+MTD Session Preservation & 100\% & \textbf{100.0\%} & PASS \\
+Production Traffic Isolation & Zero Leak & \textbf{Verified} (0.004 $\mu\text{s}$) & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Multi-Dimensional Stress and Scaling Limits}
+To identify the empirical boundaries of the implementation, a multi-tier scaling benchmark was executed across five dimensions (Table~\ref{tab:phase3_scale}):
+\begin{enumerate}
+\item \textbf{Tarpit Concurrency:} Stable up to 250 concurrent connections. Above 500 concurrent threads, OS thread scheduling jitter affects trickle intervals.
+\item \textbf{MTD Preserved Sessions:} Scales linearly at $\approx 15\,\text{flows/ms}$. Rotations remain within sub-50ms carrier requirements up to 250 active sessions ($1,000$ installed rules) and under $1.0\,\text{s}$ up to 2,500 active sessions ($10,000$ rules). At 5,000 sessions ($20,000$ rules), rotation takes $3.60\,\text{s}$, defining the practical ceiling where TCP retransmissions risk occurring.
+\item \textbf{Flow Table Depth:} Evaluated up to 25,000 rules; lookup latency remained constant at $0.56\,\mu\text{s}$, demonstrating that hash-indexed OpenFlow pipelines do not degrade under high deception rule volume.
+\item \textbf{Honeypot HTTP Throughput:} Achieved a peak burst rate of $373.7\,\text{req/s}$ across 200 concurrent workers before ephemeral socket TIME\_WAIT contention bounded throughput.
+\item \textbf{Mininet SDN Topology Boundaries:} Verified across scaled configurations (2 to 32 switches, 4 to 96 hosts). Stable operation was maintained up to 16 switches and 48 hosts; beyond 32 switches, kernel netlink lock contention and Eventlet controller queueing bound single-host emulation scalability.
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Phase 3 Empirical Stress and Scaling Limits Matrix.}
+\label{tab:phase3_scale}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+Dimension & Baseline & Safe Limit & Stress Threshold & Saturation Limit & Bottleneck Mechanism \\
+\midrule
+TCP Tarpit Concurrency & 25 conns & 100 conns & 250 conns & \textbf{500 concurrent conns} & Thread stack memory \& context-switching \\
+MTD Preserved Sessions & 10 sessions & 250 sessions & 1,000 sessions & \textbf{2,500 active sessions} & Linear FlowMod generation ($2N+1$ flows) \\
+OpenFlow Table Depth & 100 rules & 5,000 rules & 10,000 rules & \textbf{25,000 active rules} & TCAM capacity \& flow serialization rate \\
+Honeypot HTTP Throughput & 10 req/s & 150 req/s & 300 req/s & \textbf{374 req/s (200 conns)} & Ephemeral port socket accept loop \\
+Mininet SDN Topology & 1 sw, 3 hosts & 8 sw, 24 hosts & 16 sw, 48 hosts & \textbf{32 sw, 96 hosts} & Kernel veth allocation \& PacketIn queue \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

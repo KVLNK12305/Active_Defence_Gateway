@@ -1,23 +1,23 @@
 {
-  "timestamp": "2026-11-15T17:35:44Z",
-  "evaluation_duration_sec": 1.53,
+  "timestamp": "2026-11-25T17:38:14Z",
+  "evaluation_duration_sec": 2.03,
   "resource_utilization": {
     "cpu_user_seconds": 0.02,
-    "cpu_system_seconds": 0.012,
-    "memory_max_rss_mb": 434.92
+    "cpu_system_seconds": 0.016,
+    "memory_max_rss_mb": 369.59
   },
   "redirection": {
     "total_packets": 1000,
     "successful_redirections": 1000,
     "success_rate_pct": 100.0,
-    "flow_install_latency_ms": 0.325,
+    "flow_install_latency_ms": 0.306,
     "packet_match_latency_us": {
-      "min": 0.72,
-      "mean": 0.86,
-      "median": 0.84,
-      "p95": 1.0,
-      "p99": 1.12,
-      "max": 2.93
+      "min": 0.73,
+      "mean": 0.84,
+      "median": 0.83,
+      "p95": 0.93,
+      "p99": 1.02,
+      "max": 3.09
     }
   },
   "tarpit": {
@@ -37,12 +37,12 @@
     "success_rate_pct": 100.0,
     "captured_requests_count": 100,
     "http_response_latency_ms": {
-      "min": 0.1,
+      "min": 0.09,
       "mean": 0.13,
       "median": 0.12,
-      "p95": 0.23,
-      "p99": 0.38,
-      "max": 0.38
+      "p95": 0.16,
+      "p99": 0.57,
+      "max": 0.57
     }
   },
   "mtd": {
@@ -50,17 +50,17 @@
     "sessions_preserved_across_rotations": 5,
     "preservation_rate_pct": 100.0,
     "rotation_transition_latency_ms": {
-      "min": 0.104,
-      "mean": 0.117,
-      "median": 0.109,
-      "p95": 0.195,
-      "max": 0.195
+      "min": 0.097,
+      "mean": 0.312,
+      "median": 0.116,
+      "p95": 0.742,
+      "max": 0.742
     }
   },
   "legitimate_isolation": {
-    "baseline_lookup_us": 0.096,
-    "active_deception_lookup_us": 0.091,
-    "overhead_delta_us": -0.004,
+    "baseline_lookup_us": 0.077,
+    "active_deception_lookup_us": 0.081,
+    "overhead_delta_us": 0.004,
     "h1_traffic_isolated": true,
     "mac_table_intact": true
   }
