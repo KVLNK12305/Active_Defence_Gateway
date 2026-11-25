@@ -108,7 +108,7 @@ export default function Hero() {
         <div className="flex flex-wrap gap-3 mb-16">
           <a
             href="#simulator"
-            className="hero-cta px-5 py-2.5 rounded-lg text-sm font-medium text-surface-0 bg-white hover:bg-accent transition-colors duration-150"
+            className="hero-cta px-5 py-2.5 rounded-lg text-sm font-medium text-black bg-white hover:bg-accent transition-colors duration-150"
           >
             Launch Simulator →
           </a>
