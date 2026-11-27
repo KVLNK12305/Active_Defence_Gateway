@@ -121,3 +121,8 @@ Thumbs.db
 # Temporary: uncommitted network-intelligence campaign evidence
 /results/ni_validation_20261015T015200/
 results/**/live_run_*/
+
+node_modules
+dist
+.DS_Store
+*.local
