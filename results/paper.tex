@@ -1,6 +1,6 @@
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
-%Template version as of 6/27/2024
+% Template version as of 6/27/2024
 
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
@@ -11,16 +11,18 @@
 \usepackage{xcolor}
 \usepackage{listings}
 \usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{Images/}}
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 
 \title{ADG: An eBPF-Assisted Adaptive Trust Enforcement Framework for Software Defined Network Security
-\thanks{*Faculty advisor: Dr N Radhika. Corresponding author: K V L Narasimha Kushal (\texttt{cb.sc.u4cse23525@cb.students.amrita.edu}).}
+\thanks{*Corresponding author: Dr N Radhika}
 }
 
-\author{\IEEEauthorblockN{K V L Narasimha Kushal\textsuperscript{*}}
+\author{\IEEEauthorblockN{K V L Narasimha Kushal}
 \IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
 \textit{Amrita School of Computing, Coimbatore}\\
 Amrita Vishwa Vidyapeetham, India \\
@@ -49,6 +51,12 @@ cb.sc.u4cse23507@cb.students.amrita.edu}
 \textit{Amrita School of Computing, Coimbatore}\\
 Amrita Vishwa Vidyapeetham, India \\
 cb.sc.u4cse23517@cb.students.amrita.edu}
+\and
+\IEEEauthorblockN{Dr N Radhika\textsuperscript{*}}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Coimbatore}\\
+Amrita Vishwa Vidyapeetham, India \\
+n\_radhika@cb.amrita.edu}
 }
 
 \begin{document}
@@ -60,7 +68,7 @@ cb.sc.u4cse23517@cb.students.amrita.edu}
 % ============================================================
 
 \begin{abstract}
-Static access-control lists and rule-based intrusion systems react slowly to multi-stage probing, reconnaissance, and malformed packet floods because packet observation in the OS kernel is separated from switch-level policy control. This paper presents the design, implementation, and evaluation of the Active Defense Gateway (ADG), an adaptive security framework pairing kernel-level eBPF/XDP telemetry with OpenFlow~1.3 policy enforcement in Software Defined Networking (SDN). Between packet capture and forwarding decisions, ADG places a Rust behavioral trust layer that turns raw eBPF map counters (TCP SYN ratios and IP fragmentation rates) and \texttt{PerfEventArray} TCP control streams into per-host trust ($0$--$100$) and network-risk ($0$--$100$) scores. An OS-Ken SDN controller reads these pinned kernel maps directly via \texttt{bpf()} system calls, validates daemon liveness via an atomic heartbeat with a bounded 30-second hold on stale state, and reconciles switch rules across four tiers: \texttt{ALLOW}, \texttt{MIRROR}, active deception \texttt{REDIRECT}, and \texttt{DROP}. For suspicious hosts, ADG performs two-way OpenFlow Network Address and Port Translation (NAPT) to divert flows to a bounded-concurrency TCP tarpit or HTTP honeypot while preventing L2 MAC-table poisoning via explicit client-port egress and preserving active sockets across Moving Target Defense (MTD) port rotations through Priority~160 5-tuple pinning. Evaluation on Mininet, Open vSwitch, Rust, and Aya-eBPF passes all 126 Rust and 190 Python tests, enforces fragmentation-driven \texttt{DROP} across daemon restarts and crashes, sustains zero post-failure ping loss across 15 multi-controller failover runs, and characterizes Phase~3 deception and scaling limits, while candidly noting that the uncalibrated network-risk score did not trigger live escalation in 30 trials without injected values.
+Static access-control lists and rule-based intrusion-detection systems often fail to keep up with modern multi-stage probing, reconnaissance, and denial of service (DoS) attacks due to the separation between observing packets within the OS kernel and applying the policy rules at the switch level.This paper introduces and explains ADG – Active Defense Gateway, an adaptive and highly flexible security framework. ADG is developed using \texttt{eBPF/XDP}-based telemetry in kernel mode and policy enforcement mechanism provided via \texttt{OpenFlow 1.3} in a Software Defined Network (SDN).During processing of a packet by the network interface card (NIC) and before the decision on the next hop (e.g., routing the packet), a behavioral trust layer is added to the ADG. The latter utilizes raw \texttt{eBPF} map counters, such as ratios of TCP SYNs and rates of IP fragments together with \texttt{PerfEventArray} TCP control streams, for generating per-host trust scores and risk network scores on 0–100 scale.The ADG uses \texttt{OS-Ken}, which is a Software Defined Network controller, to read the kernel maps and to perform the verification of liveness of daemons (heartbeat mechanism).When detecting suspicious hosts, ADG conducts bi-directional OpenFlow Network Address and Port Translation (NAPT) in order to route flows into a bounded-concurrency TCP tarpit or an HTTP honeypot, preventing L2 MAC-table poisoning through explicit client-port egress, and maintaining existing sockets across the MTDriven port rotation using Priority~160 5-tuple pinning. Our evaluation ran on Mininet, Open vSwitch, Rust, and Aya-eBPF, passed 126 Rust and 190 Python tests, implements fragmentation-driven \texttt{DROP} over daemon restarts and failures, and maintains zero ping loss after failures during 15 multiple controller failsafe operations, along with an evaluation of Phase~3 deception and scaling constraints, and notes that the uncalibrated network-risk score did not cause a live escalation during 30 tests without injected data.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -77,16 +85,17 @@ Moving Target Defense
 
 Enterprise and campus networks experience continual shifts in host behavior, traffic mixes, and scanning activity. Perimeter enforcement built around static access-control lists (ACLs) and fixed firewall zones cannot adjust forwarding posture as hosts transition from benign operation to probing or exploitation.
 
-Software Defined Networking (SDN) decouples packet forwarding in switches from centralized control logic, enabling programmatic flow updates over OpenFlow~\cite{mckeown2008openflow}. However, conventional SDN security deployments still depend on manually authored flow rules or external intrusion detection alerts, acting only after an incident triggers an alert rather than tracking host behavior continuously.
+Software Defined Networking (SDN) removes the packet forwarding component from the switch and provides centralized control logic to update the flow in a programmable manner over the \texttt{OpenFlow} protocol~\cite{mckeown2008openflow}. Unfortunately, traditional security deployments within the SDN space are still reliant on manual flow rules or external intrusion detection and alerting mechanisms, where action is taken only after an incident occurs rather than continuously observing the behavior of hosts.
 
-At the same time, Linux kernel programmability via the extended Berkeley Packet Filter (eBPF) and eXpress Data Path (XDP) permits low-overhead packet inspection directly inside the network receive path, avoiding full user-space packet-capture copies~\cite{miano2023sketching}. Zero Trust architectures likewise require ongoing per-host posture evaluation rather than implicit subnet-based trust~\cite{nist800207}.
+On the other hand, Linux's kernel-level extensibility via \texttt{eBPF} and \texttt{XDP} allows for efficient, near-line packet capture without having to make complete copies to userspace for further processing~\cite{miano2023sketching}. The Zero Trust framework similarly requires continuous evaluation of the host state rather than assuming trust based solely on subnet boundaries~\cite{nist800207}.
 
-To close this gap between kernel telemetry and switch enforcement, this work presents the Active Defense Gateway (ADG), which integrates:
+To address the gap between kernel telemetry and switch enforcement, the Active Defense Gateway (ADG) is developed. ADG provides the following integration:
+
 \begin{itemize}
-\item Passive driver-level packet observation via eBPF/XDP maps and ring buffers.
-\item Windowed host behavioral profiling and deterministic trust scoring in Rust.
-\item Continuous OpenFlow~1.3 reconciliation across \texttt{ALLOW}, \texttt{MIRROR}, \texttt{REDIRECT}, and \texttt{DROP} policies.
-\item Active deception via OpenFlow two-way NAT, a bounded TCP tarpit, and connection-preserving Moving Target Defense (MTD).
+    \item Observation using passive drivers via \texttt{eBPF/XDP} maps and ring buffers.
+    \item Windowed host profiling and trust scoring implemented using Rust.
+    \item Continuous \texttt{OpenFlow 1.3} policy reconciliation, such as for allowing traffic and dropping traffic.
+    \item Deception using \texttt{OpenFlow} two-way NAT, a bounded tarpit for TCP traffic, and connection-preserving Moving Target Defense (MTD).
 \end{itemize}
 
 The core contribution is a closed control loop linking kernel observation to SDN policy and deception:
@@ -97,7 +106,7 @@ The core contribution is a closed control loop linking kernel observation to SDN
 \end{aligned}
 \end{equation}
 
-Notice that ADG intentionally keeps its XDP hook passive (\texttt{XDP\_PASS}) and executes drops, mirrors, and two-way NAT redirection inside Open vSwitch (OVS) OpenFlow tables, keeping multi-switch forwarding precedence and session pinning under one unified policy table. The complete implementation combines eBPF/XDP telemetry, live network-intelligence streaming, EQUAL-role multi-controller failover, and Phase~3 active deception (Section~\ref{sec:active_deception}), verified across unit, integration, live Mininet, and stress benchmarks (Section~\ref{sec:phase3_eval}).
+ADG deliberately keeps the XDP hook as passive (\texttt{XDP\_PASS}) and uses drops, mirrors, and two-way NAT redirections inside \texttt{OVS OpenFlow} tables to achieve multi-switch forwarding and keep sessions pinned under a single policy table. The complete implementation combines eBPF/XDP telemetry, live network-intelligence streaming, EQUAL-role multi-controller failover, and Phase~3 active deception (Section~\ref{sec:active_deception}), verified across unit, integration, live Mininet, and stress benchmarks (Section~\ref{sec:phase3_eval}).
 
 % ============================================================
 % Background
@@ -106,7 +115,7 @@ Notice that ADG intentionally keeps its XDP hook passive (\texttt{XDP\_PASS}) an
 \section{Background}
 
 \subsection{Software Defined Networking}
-Legacy network switches tightly bind control decisions and packet forwarding inside individual appliances, complicating rapid policy changes across multiple links. By moving flow computation into an external SDN controller communicating over OpenFlow~\cite{mckeown2008openflow}, ADG can add, steer, mirror, or revoke host rules across switches in response to behavioral score changes.
+Legacy switches tightly couple control decisions with packet processing, making policy modifications across multiple links difficult. However, through the ADG architecture, computation can be shifted to an \texttt{OpenFlow}-enabled SDN controller to add, modify, mirror, and disable host-related rules within switches whenever behavioral scores change~\cite{mckeown2008openflow}.
 
 \subsection{eBPF and XDP}
 In Linux, eBPF lets verified bytecode programs run inside kernel hooks without out-of-tree kernel modules or kernel recompilation~\cite{ebpf}. Attached at the XDP driver hook, an eBPF program inspects incoming frames before \texttt{sk\_buff} allocation, updating lockless BPF maps and emitting lightweight event records with substantially lower CPU cost than user-space socket capture~\cite{hoiland2018express}. In ADG, XDP serves four roles:
@@ -147,20 +156,21 @@ Virtual Honeypot / MTD~\cite{provos2004virtual, jajodia2011mtd} & External / Net
 \end{tabular}}
 \end{table*}
 
-Recent systems apply eBPF/XDP to line-rate packet sketching, filtering, and DDoS defense~\cite{hoiland2018express, miano2023sketching, tolay2025ebpf}, while container platforms such as Cilium enforce identity-aware datapath rules via cgroup and TC hooks~\cite{cilium2023}. Conversely, virtual honeypots~\cite{provos2004virtual} and Moving Target Defense frameworks~\cite{jajodia2011mtd} shift or emulate service endpoints to confuse reconnaissance, but standalone honeynets sit isolated from inline trust enforcement and naive target mutations break established TCP sockets or risk L2 MAC-table corruption behind NAT switches.
+Recent systems use \texttt{eBPF/XDP} to perform line-rate packet sketching, packet filtering, and DDoS mitigation at Layer~4~\cite{hoiland2018express,miano2023sketching,tolay2025ebpf}, while container platforms such as \texttt{Cilium} enforce identity-aware datapath rules through the use of \texttt{cgroups} and \texttt{TC} (Traffic Control) hooks~\cite{cilium2023}. On the other hand, honeypots~\cite{provos2004virtual} and MTD systems~\cite{jajodia2011mtd} attempt to either shift or mimic services to deceive or evade reconnaissance, while honeynets remain completely separate from trust-based policy enforcement. Additionally, naively changing a honeypot's configuration without considering its environment can break established TCP connections, as well as corrupt MAC tables in an L2 switch behind NAT (Network Address Translation).
 
-Table~\ref{tab:comparison} positions ADG alongside static SDN firewalls, user-space IDS/SDN pipelines, standalone XDP filters, Cilium, and standalone honeypot/MTD architectures. Rather than dropping packets blindly in XDP or maintaining isolated honeypots, ADG couples in-kernel eBPF observation with pinned-map trust scoring, fail-safe stale-telemetry holds, EQUAL-role multi-controller reconciliation, and session-preserving OpenFlow~1.3 active deception.
+Table~\ref{tab:comparison} positions ADG against static SDN firewalls, userspace IDS/SDN pipelines, standalone XDP filters, Cilium, and standalone honeypot/MTD architectures. Instead of dropping packets blindly using \texttt{XDP} or maintaining honeypots in isolation, ADG makes use of in-kernel \texttt{eBPF} and pinned-map trust scoring, along with fail-safe stale-telemetry holds, EQUAL-role controller reconciliation, and \texttt{OpenFlow 1.3} deception, while preserving active sessions and avoiding packet loss.
 
-Specifically, ADG combines:
+Specifically, ADG comprises the following components:
+
 \begin{enumerate}
-\item In-kernel behavioral observation using eBPF/XDP hooks.
-\item Algorithmic trust computation driven by windowed host activity profiles.
-\item An auxiliary, streaming network-risk score computed from TCP control events delivered via eBPF \texttt{PerfEventArray} (its live detection value is limited; Section~\ref{sec:ni_eval}).
-\item Shared pinned eBPF maps connecting kernel observation directly to SDN controllers.
-\item Background policy reconciliation with idempotent, strictly scoped OpenFlow rule updates.
-\item Fail-safe telemetry handling: heartbeat-validated freshness, pinned-map replacement detection, and a bounded hold with explicit degraded actions.
-\item EQUAL-role multi-controller operation with \texttt{PacketIn} deduplication (without inter-controller state synchronization).
-\item OpenFlow~1.3 two-way NAT deception, a bounded TCP tarpit, and Priority~160 session-pinned MTD (Section~\ref{sec:active_deception}).
+    \item A behavioral observation technique implemented in-kernel through \texttt{eBPF/XDP} hooks~\cite{hoiland2018express,miano2023sketching}.
+    \item Trust evaluation based on an algorithm that considers host activity profiles over a defined time window, following the principles of continuous trust assessment~\cite{nist800207}.
+    \item An additional network-risk score computed in real time from a set of TCP events collected through an \texttt{eBPF PerfEventArray}.
+    \item Shared pinned eBPF maps connecting kernel observation directly to SDN controllers.
+    \item Background policy reconciliation with idempotent, strictly scoped OpenFlow rule updates.
+    \item Fail-safe telemetry handling: heartbeat-validated freshness, pinned-map replacement detection, and a bounded hold with explicit degraded actions.
+    \item EQUAL-role multi-controller operation with \texttt{PacketIn} deduplication (without inter-controller state synchronization).
+    \item OpenFlow~1.3 two-way NAT deception, a bounded TCP tarpit, and Priority~160 session-pinned MTD (Section~\ref{sec:active_deception}).
 \end{enumerate}
 
 In contrast to static security policies, ADG constructs a closed-loop feedback mechanism where an entity's evaluated trust state continuously influences OpenFlow forwarding decisions.
@@ -195,9 +205,7 @@ The complete architecture is depicted in Fig.~\ref{fig:adg_architecture}.
 
 \subsection{Observation Plane}
 
-The observation plane is responsible for aggregating network telemetry across active packet flows. 
-
-Unlike traditional user-space monitoring solutions, ADG executes packet observation using an eBPF/XDP program attached at the network interface level. The XDP program intercepts packets early in the network receive path, enabling feature extraction before standard kernel processing.
+The observation plane handles the aggregation of network telemetry from packet flows in active sessions. ADG performs packet observation with the aid of an eBPF/XDP program, which is bound at the network interface level. XDP enables packets to be observed early in the network receive path so features can be extracted before being passed to the regular kernel processing flow.
 
 The current prototype extracts the features detailed in Table~\ref{tab:features}.
 
@@ -345,7 +353,7 @@ Fragmentation & Anomalous & -85 \\
 \end{tabular}
 \end{table}
 
-An important design characteristic of the current Trust Engine is the deliberate exclusion of weak behavioral indicators from direct trust penalties. High traffic volume, low activity, UDP-dominant traffic, and ICMP-dominant traffic are not independently treated as malicious. This prevents commonly occurring legitimate behaviors from directly reducing host trust in the absence of stronger evidence.
+One significant aspect of Trust Engine architecture is that Trust Engine actively avoids imposing trust penalties based solely on the presence of certain behavior features. For example, trust does not get penalized based on traffic volume, number of connections, or a dominance of traffic in UDP or ICMP categories, etc.
 
 The numerical score is quantized into actionable trust levels, as defined in Table~\ref{tab:levels}.
 
@@ -366,7 +374,7 @@ Score Range & Trust Level \\
 \end{table}
 
 \subsection{Trust State Sharing}
-Resolved trust scores are written to a pinned eBPF map named \texttt{HOST\_TRUST}. Together with \texttt{HOST\_RISK} (Section~\ref{sec:ni_layer}) and a daemon heartbeat file (Section~\ref{sec:freshness}), this shared map connects the Rust computation daemon to the SDN controller.
+The reconciler has written the resolved trust score into the pinned eBPF map \texttt{HOST\_TRUST}. This shared map, in conjunction with \texttt{HOST\_RISK} (Section~\ref{sec:ni_layer}) and a daemon heartbeat file (Section~\ref{sec:freshness}), connects the Rust computation daemon with the SDN controller.
 
 The analytical data flow operates as follows:
 \begin{equation}
@@ -394,21 +402,30 @@ The enforcement plane runs on the OS-Ken SDN controller~\cite{ryu2023} and insta
 
 The policy engine maps trust, and optionally risk, to one of four deterministic actions (Table~\ref{tab:actions}). Trust decides first; risk can only escalate an otherwise permitted host from ALLOW to MIRROR and never weakens MIRROR, REDIRECT, or DROP.
 
-\begin{table}[htbp]
+\begin{table}[!t]
 \centering
-\caption{Trust-Aware Policy Actions and Enforcement Priorities.}
+\caption{Trust-Aware Policy Actions and Enforcement Priorities}
 \label{tab:actions}
-\begin{tabular}{lcc}
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.43\columnwidth}p{0.17\columnwidth}p{0.30\columnwidth}@{}}
 \toprule
-Condition (trust $T$, risk $R$) & Action & ADG IP rule priority \\
+\textbf{Condition} & \textbf{Action} & \textbf{Priority} \\
 \midrule
-$T \ge 70$ and $R < 80$ & ALLOW & none (L2 flow, 1) \\
-$T \ge 70$ and $R \ge 80$ & MIRROR & 120 \\
-$T_{\min} \le T \le 69$ (deception active)$^{\mathrm{a}}$ & REDIRECT & 150 (MTD pinned: 160) \\
-$40 \le T < T_{\min}$ (or deception off) & MIRROR & 120 \\
+$T \geq 70,\ R < 80$ & ALLOW & None (L2 flow, 1) \\
+
+$T \geq 70,\ R \geq 80$ & MIRROR & 120 \\
+
+$T_{\min} \leq T \leq 69$ (deception active)$^{\mathrm{a}}$
+& REDIRECT & 150 (MTD: 160) \\
+
+$40 \leq T < T_{\min}$ (or deception off)
+& MIRROR & 120 \\
+
 $T < 40$ (any $R$) & DROP & 200 \\
 \bottomrule
-\multicolumn{3}{l}{\scriptsize $^{\mathrm{a}}$Configurable bracket via \texttt{ADG\_REDIRECT\_MIN} (default $T_{\min}=40$; $50$ in split mode).}
+\multicolumn{3}{@{}l@{}}{\parbox{\columnwidth}{\scriptsize $^{\mathrm{a}}$ Configurable via \texttt{ADG\_REDIRECT\_MIN} (default $T_{\min}=40$; $50$ in split mode).}}
 \end{tabular}
 \end{table}
 
@@ -417,7 +434,7 @@ The adaptive policy maps security posture to dynamic forwarding tiers (trust lev
 \item \textbf{ALLOW:} no ADG IP-level rule; the controller installs a priority-1 L2 forwarding flow (60-second idle timeout).
 \item \textbf{MIRROR (Priority 120):} an IP-level rule matching \texttt{ipv4\_src} of the host with two actions: \texttt{OFPP\_NORMAL} (forwarding continues) and \texttt{OFPP\_CONTROLLER:128} (a 128-byte copy to the controller; discarded safely per Section~\ref{sec:mirror_guard}).
 \item \textbf{REDIRECT (Priority 150 / 160):} when active deception is enabled and host trust falls within $[T_{\min}, 69]$ (default $[40, 69]$, or $[50, 69]$ when reserving $[40, 49]$ for \texttt{MIRROR}), the controller inserts paired OpenFlow NAT rules that steer matching flows to a honeypot or tarpit. Active connections remain pinned to their initial target across rotations via 5-tuple Priority~160 rules.
-\item \textbf{DROP (Priority 200):} an IP-level rule with no actions for the host's IPv4 source, with a 60-second idle timeout and no hard timeout; the reconciler re-asserts it while DROP remains the desired action.
+\item \textbf{DROP (Priority 200):} The IP-level rule has no actions associated with the host's IPv4 source and has an idle timeout of 60 seconds and no hard timeout; the reconciler re-applies the rule while DROP is still a desired action.
 \end{itemize}
 ADG IP-level rules carry cookie \texttt{0xAD60001} and request \texttt{FlowRemoved} notification.
 
@@ -476,33 +493,35 @@ The kernel-space XDP program performs:
 This data is maintained in a kernel-resident map mapping \texttt{IPv4} addresses to \texttt{HostStats}. The program always returns \texttt{XDP\_PASS}; it observes but does not drop packets.
 
 \subsection{Rust Trust Service}
-Operating in userspace, the Rust daemon is responsible for:
+In userspace, the Rust daemon performs the following functions:
 \begin{enumerate}
-\item Compiling and loading the XDP bytecode.
-\item Attaching the XDP program to target network interfaces.
-\item Polling the \texttt{HOST\_STATS} eBPF map at 2-second intervals.
-\item Computing windowed delta statistics between consecutive snapshots.
-\item Synthesizing \texttt{HostProfiles} from the delta (not cumulative) counters.
-\item Calculating deterministic trust scores.
-\item Updating the \texttt{HOST\_TRUST} and \texttt{HOST\_RISK} pinned maps.
-\item Publishing the heartbeat after each completed cycle and shutting down cooperatively on SIGINT/SIGTERM.
+    \item Compilation and loading of XDP program bytecode.
+    \item Attaching the XDP program to relevant interfaces.
+    \item Polling the \texttt{HOST\_STATS} eBPF map every 2 seconds.
+    \item Computing the delta between the current and previous values.
+    \item Generating \texttt{HostProfiles} from the delta counters (not cumulative) statistics.
+    \item Producing deterministic trust scores.
+    \item Modifying the \texttt{HOST\_TRUST} and \texttt{HOST\_RISK} eBPF maps accordingly.
+    \item Publishing the heartbeat after every cycle and shutting down appropriately on \texttt{SIGINT} and \texttt{SIGTERM}.
 \end{enumerate}
 
-The windowed delta mechanism is critical for enabling autonomous trust recovery. Because the eBPF map stores cumulative counters, a na\"ive approach would penalize hosts indefinitely for past behavior. By computing $\Delta = \text{current} - \text{previous}$ at each polling interval, the Trust Engine evaluates only the most recent 2-second window of activity. When malicious traffic ceases, the delta counters return to zero, yielding a clean behavioral profile and full trust restoration without manual intervention.
+The window delta mechanism plays an essential role in implementing a self-sustaining trust mechanism since, as the eBPF map keeps counter values cumulatively over time, an unwise approach will lead to infinite penalties. The delta approach is used to get $\Delta = \text{current} - \text{previous}$ at each polling point, hence allowing the Trust Engine to look only at the activity from the preceding 2 seconds, as it will eventually come back to zero if malicious activity stops completely.
 
-\subsection{SDN Controller Integration}
-The OS-Ken controller manages the network fabric by handling:
+\subsection{Integration of SDN Controller (OS-Ken)}
+
+The role of the \texttt{OS-Ken} controller within the network is to oversee the following tasks:
 \begin{itemize}
-\item OpenFlow event processing.
-\item Trust lookups via the pinned map.
-\item Automated policy evaluation.
-\item Dynamic OpenFlow rule installation and modification.
+    \item The processing of \texttt{OpenFlow} events.
+    \item Performing trust lookups by leveraging the pinned map.
+    \item Implementation of automated trust policy checks.
+    \item Updating and adding dynamic rules using \texttt{OpenFlow}.
 \end{itemize}
-The controller is abstracted away from deep packet inspection tasks. It relies on the aggregated behavioral intelligence generated by the underlying trust computation layer.
+
+The controller, itself, is not involved in packet inspection at any layer.
 
 \subsection{Live Network Intelligence Streaming}
 \label{sec:ni_layer}
-To complement static table polling with event-driven telemetry, the architecture integrates a live Network Intelligence (NI) layer. TCP control events (\texttt{SYN}, \texttt{FIN}, \texttt{RST}) are captured by the eBPF/XDP program and streamed to userspace via a kernel-to-user \texttt{PerfEventArray} (\texttt{FLOW\_EVENTS}). Each event structure encapsulates the 5-tuple flow key, TCP flags, packet size, and nanosecond kernel timestamp.
+As a supplement to traditional static table polling, the design leverages an active Network Intelligence (NI) layer, which is capable of event-based telemetry. TCP control events (\texttt{SYN}, \texttt{FIN}, \texttt{RST}) are captured by the \texttt{eBPF/XDP} program, then pushed into userspace through \texttt{PerfEventArray}, called \texttt{FLOW\_EVENTS}. Each event structure includes the five-tuple, TCP flags, the packet size, and kernel timestamp in nanoseconds.
 
 One blocking consumer thread per CPU (\texttt{tokio} \texttt{spawn\_blocking}) drains these events and maintains two 30-second sliding-window data structures in userspace:
 \begin{enumerate}
@@ -510,12 +529,16 @@ One blocking consumer thread per CPU (\texttt{tokio} \texttt{spawn\_blocking}) d
 \item \textbf{\texttt{SecurityGraph}:} A directed communication topology graph ($\mathcal{G} = (\mathcal{V}, \mathcal{E})$) where nodes $\mathcal{V}$ represent network hosts and edges $\mathcal{E}$ track inter-host communication metrics, including total packet counts, byte volume, distinct destination ports, and active flow counts.
 \end{enumerate}
 
-Every 2-second telemetry cycle, the userspace daemon evaluates deterministic graph algorithms and extracts host contextual metrics via \texttt{HostContextBuilder}:
+Every 2-second telemetry cycle, the userspace daemon runs a deterministic set of graph algorithms, and it leverages \texttt{HostContextBuilder} to extract host contextual metrics from the telemetry. Some of these algorithms are as follows:
+
 \begin{itemize}
-\item \textbf{Graph Centrality \& Weighted Out-Degree:} Computes $D_{\text{out}}(v) = \sum_{e \in \mathcal{E}_{\text{out}}(v)} \text{bytes}(e)$ for each node $v$, measuring volumetric output across active edges.
-\item \textbf{Connected Components:} Decomposes $\mathcal{G}$ into isolated connected components via $O(|\mathcal{V}|+|\mathcal{E}|)$ traversal to assess network partition topology and cluster propagation scope.
-\item \textbf{Blast Radius \& Path Exploration:} For hosts exhibiting elevated risk ($R > 0.30$), the daemon executes Breadth-First Search (BFS) to measure reachability (blast radius) and Depth-First Search (DFS) to explore maximum traversal depth.
-\item \textbf{Dijkstra Shortest Risk Path:} implemented with custom edge-risk cost functions $f(e)$, but exercised only by a boot-time demonstration; it is not part of the live telemetry loop.
+    \item \textbf{Centrality and Weighted Out-Degree of the Graph:} This algorithm computes for each node $v$ its out-degree based on the weights of active outgoing edges, by calculating the total bytes sent over all of the node's outgoing active edges, and thus quantifies volumetric outgoing bandwidth.
+
+    \item \textbf{Connected Components:} The algorithm computes connected components in the graph by performing an $O(V + E)$ traversal of the graph to determine how the components of the network graph have isolated and how this would affect cluster scope and topology propagation.
+
+    \item \textbf{Blast Radius \& Path Exploration:} For hosts exhibiting elevated risk ($R > 0.30$), the daemon executes Breadth-First Search (BFS) to measure reachability (blast radius) and Depth-First Search (DFS) to explore maximum traversal depth.
+    
+    \item \textbf{Dijkstra Shortest Risk Path:} implemented with custom edge-risk cost functions $f(e)$, but exercised only by a boot-time demonstration; it is not part of the live telemetry loop.
 \end{itemize}
 
 The \texttt{NetworkRiskEngine} synthesizes these graph and flow metrics into a normalized network risk score $R \in [0.0, 1.0]$:
@@ -530,14 +553,39 @@ The resulting risk value (scaled $0$--$100$) is written to the pinned \texttt{HO
 \label{sec:active_deception}
 Rather than immediately dropping borderline hosts, Phase~3 adds an inline deception mechanism built on OpenFlow~1.3 Network Address and Port Translation (NAPT), low-interaction honeypots~\cite{provos2004virtual}, and Moving Target Defense (MTD)~\cite{jajodia2011mtd}.
 
+
 \subsubsection{Two-Way Transparent Redirection}
 Once a host's trust falls into the suspicious \texttt{REDIRECT} range ($T_{\min} \le T \le 69$), the controller programs paired OpenFlow rules at priority~150 to steer TCP traffic bound for protected services (such as $10.0.0.1:80$) to an active deception endpoint (such as $10.0.0.3:8888$):
-\begin{align}
-\mathcal{T}_{\text{fwd}} &: (s_{\text{ip}}, d_{\text{prod}}, p_{\text{prod}}) \xrightarrow{\text{rewrite dst}} (\text{eth}_{\text{dst}} \leftarrow \text{mac}_{\text{hp}},\; d_{\text{hp}},\; p_{\text{hp}},\; \text{out}:\text{port}_{\text{hp}}) \\
-\mathcal{T}_{\text{rev}} &: (d_{\text{hp}}, s_{\text{ip}}, p_{\text{hp}}) \xrightarrow{\text{rewrite src}} (\text{eth}_{\text{src}} \leftarrow \text{mac}_{\text{prod}},\; d_{\text{prod}},\; p_{\text{prod}},\; \text{out}:\text{port}_{\text{client}})
-\end{align}
-where $\mathcal{T}_{\text{fwd}}$ matches $(\texttt{ipv4\_src}=s_{\text{ip}}, \texttt{ipv4\_dst}=d_{\text{prod}}, \texttt{tcp\_dst}=p_{\text{prod}})$ and $\mathcal{T}_{\text{rev}}$ matches $(\texttt{ipv4\_src}=d_{\text{hp}}, \texttt{ipv4\_dst}=s_{\text{ip}}, \texttt{tcp\_src}=p_{\text{hp}})$, rewriting the honeypot's return source L2/L3/L4 headers back to $(\text{mac}_{\text{prod}}, d_{\text{prod}}, p_{\text{prod}})$ so the client's TCP handshake completes transparently.
 
+\begin{align}
+\begin{aligned}
+\mathcal{T}_{\text{fwd}}:\quad
+&(s_{\text{ip}}, d_{\text{prod}}, p_{\text{prod}})\\
+&\xrightarrow{\text{rewrite dst}}
+\left(
+\begin{array}{l}
+\text{eth}_{\text{dst}} \leftarrow \text{mac}_{\text{hp}},\\
+d_{\text{hp}},\; p_{\text{hp}},\\
+\text{out}:\text{port}_{\text{hp}}
+\end{array}
+\right)
+\end{aligned}
+\\[1em]
+\begin{aligned}
+\mathcal{T}_{\text{rev}}:\quad
+&(d_{\text{hp}}, s_{\text{ip}}, p_{\text{hp}})\\
+&\xrightarrow{\text{rewrite src}}
+\left(
+\begin{array}{l}
+\text{eth}_{\text{src}} \leftarrow \text{mac}_{\text{prod}},\\
+d_{\text{prod}},\; p_{\text{prod}},\\
+\text{out}:\text{port}_{\text{client}}
+\end{array}
+\right)
+\end{aligned}
+\end{align}
+
+where $\mathcal{T}_{\text{fwd}}$ matches $(\texttt{ipv4\_src}=s_{\text{ip}}, \texttt{ipv4\_dst}=d_{\text{prod}}, \texttt{tcp\_dst}=p_{\text{prod}})$ and $\mathcal{T}_{\text{rev}}$ matches $(\texttt{ipv4\_src}=d_{\text{hp}}, \texttt{ipv4\_dst}=s_{\text{ip}}, \texttt{tcp\_src}=p_{\text{hp}})$, rewriting the honeypot's return source L2/L3/L4 headers back to $(\text{mac}_{\text{prod}}, d_{\text{prod}}, p_{\text{prod}})$ so the client's TCP handshake completes transparently.
 \subsubsection{OVS MAC Learning Table Poisoning Defense}
 In Open vSwitch, rewriting $\text{eth\_src}$ to $\text{mac}_{\text{prod}}$ on return packets and forwarding via \texttt{OFPP\_NORMAL} causes the switch to associate $\text{mac}_{\text{prod}}$ with the honeypot's ingress port, diverting legitimate production traffic away from the real server. ADG prevents this by emitting return deception traffic directly to the client's physical switch port ($\text{port}_{\text{client}}$), skipping the L2 MAC-learning pipeline altogether.
 
@@ -710,7 +758,7 @@ Decision : ALLOW
 The installed rule was verified via \texttt{ovs-ofctl dump-flows s1} (\texttt{priority=200,ip,nw\_src=10.0.0.1 actions=drop}).
 
 \subsection{Live Acceptance: Fragmentation-Driven DROP and Daemon Failure}
-Two live acceptance runs exercised the full pipeline and the telemetry-failure handling (evidence in \texttt{results/live\_acceptance/restart\_drop\_20261015T012928} and \texttt{sigkill\_outage\_20261015T014347}). Each run passed all 17 of its automated checks (Table~\ref{tab:live}). These are individual acceptance runs, not a statistically representative set of repeated trials. Earlier attempts are preserved and are not counted as passes: one run failed 2 of 17 checks because both daemons had already exited before the harness stopped them, one was interrupted, and one refused to start because a previous network was still present.
+Two live acceptance runs exercised the full pipeline and the telemetry-failure handling (evidence in \texttt{results/live\_acceptance/restart\_drop\_20261015T012928} and \texttt{sigkill\_outage\_20261015T014347}). Each run passed all 17 of its automated checks (Table~\ref{tab:live}). These are individual acceptance runs, not a set of statistically represented repeated trials. Earlier attempts are preserved and are not counted as passes: one run failed 2 of 17 checks because both daemons had already exited before the harness stopped them, one was interrupted, and one refused to start because a previous network was still present.
 
 Fig.~\ref{fig:live_frag} shows the attack phase: h1's fragmented ICMP (3 fragments per request) reduced its trust to 15 (\texttt{Anomalous} fragmentation, $-85$), the reconciler installed the priority-200 DROP rule, and echo replies from h2 stopped once the rule was present. Over the whole attack ping, 64.5\% (restart run) and 70\% (SIGKILL run) of requests went unanswered; the replies received precede the DROP rule.
 
@@ -751,7 +799,7 @@ Benign pings answered & 16/20 & 16/22 \\
 
 \subsection{Multi-Controller Architecture and Scalability Evaluation}
 \label{sec:multictl}
-To evaluate controller failure, the multi-controller setup was run on linear multi-switch topologies: Scale-A (3 controllers, 8 switches, 16 hosts), Scale-B (4 controllers, 8 switches, 16 hosts), and Scale-C (4 controllers, 10 switches, 20 hosts), in OpenFlow 1.3 \texttt{OFPCR\_ROLE\_EQUAL} mode. To eliminate control-plane packet amplification across multi-hop switch fabrics, a \texttt{PacketIn} deduplication cache (1.0~s window keyed on datapath, input port, and MAC pair) was integrated into the controller.
+To assess controller failure, we ran the multi-controller system on linear multi-switch topologies, Scale-A (3 controllers, 8 switches, 16 hosts), Scale-B (4 controllers, 8 switches, 16 hosts), and Scale-C (4 controllers, 10 switches, 20 hosts) --- all of which were in \texttt{OpenFlow 1.3 OFPCR\_ROLE\_EQUAL} mode. To prevent control-plane packet amplification across multi-hop switch fabrics, we introduced an in-built \texttt{PacketIn} deduplication cache (1-second windowed) keyed on datapath, input port, and MAC pair.
 
 \begin{table*}[htbp]
 \centering
@@ -810,11 +858,11 @@ F & benign bulk transfer & 37--50 & 50--100 \\
 
 Trust reacted to the attack workloads: it fell to 50 (Aggressive SYN, MIRROR range) during every B, D1, and D2 trial. By the trigger points, however, trust had already recovered, because it is computed from the last 2-second window: all 44 captured attack-workload triggers read trust 100 and resulted in ALLOW. A priority-120 rule was observed after one SYN-scan trigger without a captured decision, and the only MIRROR decision in the campaign was a trust false positive on the benign bulk transfer (F). The live fragmentation acceptance tests above are therefore the stronger evidence for trust-driven enforcement.
 
-With synthetic values written directly into the pinned maps (no daemon running), all 24 valid trust/risk combinations produced the expected decision and the corresponding OVS rule, including immediate DROP for trust 30 and 39 at risk 100 (run \texttt{run\_20261015T014638}; two attempts without a clean flow table or captured decision were recorded as invalid and repeated; the earlier 2026-10-14 runs predate the precedence fix and are superseded). This validates the map-to-OpenFlow enforcement path only; it does not establish detection quality. The threshold limitation is documented in \texttt{results/risk\_threshold\_limitation.md}; thresholds and weights were deliberately not tuned on these observations.
+The synthetic values were hardcoded into pinned \texttt{eBPF} maps (i.e., without a daemon active), and all 24 possible combinations of trust and risk scores yielded the expected decisions and \texttt{Open vSwitch (OVS)} rules, including the expected immediate \texttt{DROP} for combinations with trust values of 30 or 39 and a risk score of 100 (see \texttt{run\_20261015T014638}); the two runs that did not return a clean flow table or decision were classified as invalid and repeated; older runs (2026-10-14) that preceded the precedence improvement are therefore invalid.These runs prove only the map-to-\texttt{OVS} enforcement pathway; they do not indicate detection precision. The risk threshold limitation is documented in \texttt{results/risk\_threshold\_limitation.md}. Thresholds and weights were not adjusted based on the observations.
 
 \subsection{Phase 3: Active Deception and Moving Target Defense Evaluation}
 \label{sec:phase3_eval}
-Phase~3 deception and MTD components were evaluated using controller-side OpenFlow table benchmarks (\texttt{MockSwitch}), live loopback TCP sockets for the tarpit and honeypot daemons, and multi-axis stress suites. (These controller-side micro-benchmarks quantify Python rule generation and table-lookup overhead rather than hardware ASIC switching speed.)
+Multi-axis stress suites, live loopback TCP sockets for the tarpit and honeypot daemons, and controller-side OpenFlow table benchmarks (\texttt{MockSwitch}) were used to assess phase~3 deception and MTD components. (Instead of measuring hardware ASIC switching performance, these controller-side micro-benchmarks measure Python rule generation and table-lookup overhead.)
 
 \subsubsection{Deception Micro-Benchmarks}
 Table~\ref{tab:phase3_eval} summarizes the single-run micro-benchmark measurements across 1,000 synthetic probe packets, 100 loopback HTTP requests, 35 tarpit connection probes, and 10 MTD rotations:
@@ -887,26 +935,28 @@ Mininet SDN Topology & 1 sw, 3 hosts & \textbf{8 sw, 24 hosts} & 16 sw, 48 hosts
 
 The evaluation shows that ADG combines four security functions into a closed control loop:
 \begin{enumerate}
-\item Passive kernel-level packet observation via eBPF/XDP.
-\item Behavior-based trust assessment, and an auxiliary risk score, in Rust userspace.
-\item Programmable OpenFlow policy enforcement that fails safe when telemetry degrades.
-\item Active deception via OpenFlow two-way NAPT, a bounded TCP tarpit, and Priority~160 session-pinned MTD.
+    \item \texttt{eBPF/XDP}-based passive kernel-level packet surveillance.
+    \item An additional risk score and behavior-based trust assessment in Rust userspace.
+    \item \texttt{OpenFlow} policy enforcement that is programmable and safely fails as telemetry deteriorates.
+    \item Active deception using Priority~160 session-pinned \texttt{MTD}, a constrained TCP tarpit, and \texttt{OpenFlow} two-way \texttt{NAPT}.
 \end{enumerate}
 
 \subsection{Qualitative Analysis of Scoring Hyperparameters and Design Tradeoffs}
 The penalty weights (Table~\ref{tab:scoring}) and policy thresholds (Table~\ref{tab:actions}) balance containment speed against false positives:
 
 \begin{itemize}
-\item \textbf{Penalty Weight Granularity:} The Moderate SYN penalty (-20) leaves a host at trust 80, still ALLOWed, so initial connection spikes do not disrupt legitimate traffic. An aggressive SYN ratio (-50) lowers trust to 50, placing the host into \texttt{REDIRECT} (when deception is enabled) or \texttt{MIRROR} (when disabled), while anomalous fragmentation (-85) moves directly to \texttt{DROP}.
-\item \textbf{Boundary Threshold Spacing:} Policy uses two primary trust boundaries (70 and 40), with configurable deception bounds $[T_{\min}, 69]$. Because \texttt{DROP} begins below 40, a single aggressive SYN signal (trust 50) diverts or monitors the host without immediately blocking traffic.
-\item \textbf{Priority-160 Pinning vs. Table Growth:} Preserving active sessions across MTD rotations avoids abrupt socket drops, but installs two 5-tuple rules per active connection ($2N$ pinned rules). Enforcing per-host pin quotas and short idle timeouts bounds switch table growth under ephemeral-port floods.
+    \item \textbf{Penalty Weight Resolution:} The moderate SYN penalty (-20) keeps the host at trust 80 and in the \texttt{ALLOW} state, regardless of initial spikes in connection traffic. The aggressive SYN ratio (-50) drops the trust score to 50, placing the host into \texttt{REDIRECT} (if deception is enabled) or \texttt{MIRROR} (if it is not), whereas fragmented payloads (-85) directly trigger the \texttt{DROP} action for the host.
+
+    \item \textbf{Trust Boundary Range:} The policy is defined using two principal trust boundaries (70 and 40), along with configurable deception bounds $[T_{\min}, 69]$. The \texttt{DROP} action begins below 40, while a single aggressive SYN signal (trust 50) is sufficient to redirect or mirror a host.
+
+    \item \textbf{Priority-160 Pinning vs. Table Expansion:} Preserving active sessions during MTD rotations prevents abrupt socket disconnections. However, two five-tuple rules per active connection ($2N$ pinned rules) must be installed in the system. This can be mitigated by strictly enforcing per-host pinning quotas and idle timeouts in scenarios where switch table capacity becomes a concern.
 \end{itemize}
 
 \subsection{Adversarial Dynamics and Telemetry Windowing Limitations}
-The current trust mechanism operates over a finite observation/recovery window. An attacker who deliberately times intermittent activity around this window may exploit trust recovery. Persistent behavioral reputation is therefore left as future work.
+There is a limited observation/recovery window during which the existing trust mechanism functions. An attacker may take advantage of trust recovery if they purposefully schedule sporadic activities during this window. Thus, persistent behavioural reputation is left for future research.
 
 \subsection{Inter-Plane Map IPC and Overhead Breakdown}
-The use of pinned eBPF maps as a shared-memory IPC mechanism eliminates socket-based and REST API serialization bottlenecks between observation and enforcement planes. The Python controller reads the \texttt{HOST\_TRUST} and \texttt{HOST\_RISK} maps via direct \texttt{bpf()} system calls using \texttt{ctypes}, avoiding message serialization; each lookup is still a system call, and per-lookup latency was not measured.
+Utilizing pinned \texttt{eBPF} maps as a shared-memory IPC mechanism, the latency overhead associated with serialization bottlenecks between the observation and enforcement planes (e.g., sockets and REST APIs) is avoided. The Python controller accesses the \texttt{HOST\_TRUST} and \texttt{HOST\_RISK} maps by directly calling the \texttt{bpf()} system call via the \texttt{ctypes} module, which eliminates the need to serialize messages. Although this still represents a system call, the latency per lookup was not evaluated.
 
 % ============================================================
 % Limitations and Future Work
@@ -914,22 +964,24 @@ The use of pinned eBPF maps as a shared-memory IPC mechanism eliminates socket-b
 
 \section{Limitations and Future Work}
 
-While the current implementation demonstrates the core adaptive trust pipeline, several limitations and planned extensions have been identified through a systematic telemetry audit.
+The current implementation demonstrates the core of the adaptive trust model, but several limitations were identified through an audit of telemetry data.
 
 \subsection{Telemetry Gap Analysis}
 Early versions of the observation plane revealed that the XDP program parsed but did not store several security-relevant fields: destination IP addresses, TCP destination ports, and TCP RST/FIN/ACK flags. 
 
 \subsection{Phase 1.5 Resolution: Live Network Intelligence}
-This gap was resolved by integrating the Live Network Intelligence Layer: using \texttt{PerfEventArray} streaming, the architecture tracks unique destination IPs and ports per host, extracts RST flags, and maintains a dynamic \texttt{SecurityGraph}. Its effect on forwarding throughput was not measured.
+This was mitigated by the introduction of a Live Network Intelligence Layer that uses a \texttt{PerfEventArray}-based streamer and tracks unique destination IPs and ports per host, along with the associated RST flags, to dynamically update and maintain the \texttt{SecurityGraph}. There is no indication of an effect of this on the overall forwarding performance.
 
 \subsection{Evaluation Limitations}
 \begin{itemize}
-\item \textbf{Risk threshold not reached:} live workloads produced a maximum risk of 50 against a threshold of 80, and benign and attack scores overlapped; risk-driven enforcement was shown only with injected values (Section~\ref{sec:ni_eval}). A labeled benign/attack baseline and evaluation on held-out data are required before any threshold or weight change.
+\item \textbf{Risk threshold not reached:} Risk scores were highest possible value (50) but below the threshold of 80; it should be mentioned that there was no difference between benign and attack risk values because they overlapped. We demonstrated risk-driven enforcement, but only for the artificially injected risk value (Section~\ref{sec:ni_eval}). A labeled benign/attack dataset with the evaluation of the threshold on data not used to generate the model is needed to make any changes or use threshold weights.
+
 \item \textbf{RST attribution:} RSTs generated by scanned responders are not attributed to the scanning host, so the connection-failure component is blind to closed-port scans.
+
 \item \textbf{MIRROR is not inspection:} mirrored copies are discarded; no IDS is integrated.
 \item \textbf{Observation scope:} XDP was attached to a single switch port (ingress only), and the live acceptance results are single runs.
 \item \textbf{Short trust memory:} trust is computed from a 2-second window, so it recovers immediately when an attack pauses.
-\item \textbf{Phase~3 benchmark scope and flow-table growth:} Phase~3 latency and 25,000-rule scaling figures (Section~\ref{sec:phase3_eval}) were collected using controller-side \texttt{MockSwitch} instrumentation and loopback TCP sockets rather than physical hardware TCAM switches. Moreover, Priority~160 per-5-tuple pinning grows linearly ($2N$ flows), reaching $3.60\,\text{s}$ rotation delay at 5,000 sessions, and the thread-per-connection Python tarpit loses cap precision above 250 concurrent sockets; async I/O (\texttt{epoll}/\texttt{asyncio}) and per-host pin quotas remain engineering improvements.
+\item \textbf{Phase~3 benchmark scope and flow-table growth:} The Phase~3 latency and 25,000-rule scaling figures (Section~\ref{sec:phase3_eval}) were collected using controller-side \texttt{MockSwitch} instrumentation and loopback TCP sockets rather than actual physical TCAM switch hardware. In addition, Priority~160 per-five-tuple pinning scales linearly ($2N$ flows) and experiences a rotation delay of up to $3.6\,\text{s}$ when reaching 5,000 sessions. Furthermore, the thread-per-connection Python tarpit compromises concurrency-cap precision when exceeding 250 concurrent connections. Asynchronous I/O (\texttt{epoll}/\texttt{asyncio}) and per-host pinning quotas remain potential engineering improvements.
 \end{itemize}
 
 \subsection{Planned Extensions}
