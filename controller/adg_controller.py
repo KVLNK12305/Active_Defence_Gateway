@@ -7,6 +7,7 @@ from os_ken.lib.packet import packet
 from os_ken.lib.packet import ethernet
 from os_ken.lib.packet import ipv4
 from os_ken.lib.packet import tcp
+from os_ken.lib.packet import udp
 import os
 import time
 import json
@@ -24,6 +25,66 @@ from telemetry import TelemetryMonitor
 from utils import get_logger, debug_packet
 
 logger = get_logger("ADG")
+
+
+class MirrorInspector:
+    """Rate-limited inline IDS consumer for sampled MIRROR Packet-In copies.
+
+    Inspects up to 128-byte switch mirror slices without re-injecting frames,
+    learning MACs, or mutating the deduplication cache.
+    """
+
+    SUSPICIOUS_PATTERNS = (b"/../", b"union select", b"/etc/passwd", b"<script", b"cmd.exe")
+
+    def __init__(self, max_samples_per_sec: float = 20.0):
+        self.max_samples_per_sec = max_samples_per_sec
+        self._window_start = time.monotonic()
+        self._window_count = 0
+        self.inspected_count = 0
+        self.rate_skipped = 0
+        self.alerts = {}  # src_ip -> int
+
+    def inspect(self, raw_data: bytes):
+        now = time.monotonic()
+        if (now - self._window_start) >= 1.0:
+            self._window_start = now
+            self._window_count = 0
+        if self._window_count >= self.max_samples_per_sec:
+            self.rate_skipped += 1
+            return None
+        self._window_count += 1
+        self.inspected_count += 1
+
+        try:
+            pkt = packet.Packet(raw_data)
+            ip_pkt = pkt.get_protocol(ipv4.ipv4)
+            if not ip_pkt:
+                return None
+            tcp_pkt = pkt.get_protocol(tcp.tcp)
+            findings = []
+            if tcp_pkt:
+                bits = tcp_pkt.bits & 0x3F
+                if bits == 0:
+                    findings.append("TCP_NULL_SCAN")
+                elif (bits & 0x29) == 0x29:
+                    findings.append("TCP_XMAS_SCAN")
+                elif (bits & 0x03) == 0x03:
+                    findings.append("TCP_SYN_FIN")
+                if tcp_pkt.dst_port in (22, 23, 445, 3389):
+                    findings.append(f"SENSITIVE_PORT_{tcp_pkt.dst_port}")
+            lower = raw_data.lower()
+            for sig in self.SUSPICIOUS_PATTERNS:
+                if sig in lower:
+                    findings.append("PAYLOAD_SIG")
+                    break
+            if findings:
+                self.alerts[ip_pkt.src] = self.alerts.get(ip_pkt.src, 0) + 1
+                logger.warning("[MIRROR IDS ALERT] src=%s dst=%s findings=%s",
+                               ip_pkt.src, ip_pkt.dst, ",".join(findings))
+                return findings
+        except Exception:
+            return None
+        return None
 
 
 class ADGController(app_manager.OSKenApp):
@@ -46,6 +107,7 @@ class ADGController(app_manager.OSKenApp):
         self.telemetry.check()
         self.pkt_seen = {}
         self.mirror_copies = 0
+        self.mirror_inspector = MirrorInspector()
         self.ip_to_mac = {}
         self.deception_manager = DeceptionManager()
         self.mtd_manager = MTDManager()
@@ -265,6 +327,7 @@ class ADGController(app_manager.OSKenApp):
         # (where it would suppress a genuine table-miss PacketIn for the same flow).
         if msg.cookie == ADG_IP_POLICY_COOKIE:
             self.mirror_copies += 1
+            self.mirror_inspector.inspect(msg.data)
             self.logger.debug("CONTROLLER=%s MIRROR_COPY Switch=%s IN=%s LEN=%s",
                               self.controller_id, dpid, msg.match.get("in_port"), len(msg.data))
             return
@@ -281,13 +344,25 @@ class ADGController(app_manager.OSKenApp):
 
         dst = eth.dst
         src = eth.src
+        ip_pkt = pkt.get_protocol(ipv4.ipv4)
+        tcp_pkt = pkt.get_protocol(tcp.tcp) if ip_pkt else None
+        udp_pkt = pkt.get_protocol(udp.udp) if ip_pkt and not tcp_pkt else None
+        dst_port = tcp_pkt.dst_port if tcp_pkt else (udp_pkt.dst_port if udp_pkt else None)
+        src_port = tcp_pkt.src_port if tcp_pkt else (udp_pkt.src_port if udp_pkt else None)
 
-        # PacketIn Deduplication Cache for EQUAL-mode Multi-Controller setups
+        # PacketIn Deduplication Cache for EQUAL-mode Multi-Controller setups:
+        # Key includes L3/L4 destination tuple so distinct services (e.g. :80 vs :443)
+        # between the same hosts are never suppressed within the 1s window.
         if os.environ.get("ADG_DISABLE_DEDUP") != "1":
             now = time.time()
-            pkt_key = (dpid, in_port, src, dst)
+            l3_src = ip_pkt.src if ip_pkt else None
+            l3_dst = ip_pkt.dst if ip_pkt else None
+            proto = ip_pkt.proto if ip_pkt else None
+            pkt_key = (dpid, in_port, src, dst, eth.ethertype, l3_src, l3_dst, proto, dst_port)
             if pkt_key in self.pkt_seen and (now - self.pkt_seen[pkt_key]) < 1.0:
                 return
+            if len(self.pkt_seen) >= 4096:
+                self.pkt_seen = {k: ts for k, ts in self.pkt_seen.items() if (now - ts) < 2.0}
             self.pkt_seen[pkt_key] = now
 
         self.logger.info(
@@ -309,13 +384,9 @@ class ADGController(app_manager.OSKenApp):
             out_port = ofproto.OFPP_FLOOD
 
         src_ip = None
-        ip_pkt = pkt.get_protocol(ipv4.ipv4)
         if ip_pkt:
             src_ip = ip_pkt.src  # type: ignore
             dst_ip = ip_pkt.dst  # type: ignore
-            tcp_pkt = pkt.get_protocol(tcp.tcp)
-            dst_port = tcp_pkt.dst_port if tcp_pkt else None
-            src_port = tcp_pkt.src_port if tcp_pkt else None
 
             self.ip_to_mac[src_ip] = src
 

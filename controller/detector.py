@@ -37,6 +37,8 @@ class TrustChangeDetector:
 
     INTERVAL_S = 2
     SIGNALS = ("trust", "risk")
+    MAX_ADG_IP_RULES_PER_DP = int(os.environ.get("ADG_MAX_IP_RULES_PER_DP", "1000"))
+    MAX_KNOWN_HOSTS = int(os.environ.get("ADG_MAX_KNOWN_HOSTS", "4096"))
 
     def __init__(self, controller, clock=time.monotonic):
         self.controller = controller
@@ -49,11 +51,35 @@ class TrustChangeDetector:
         # (signal, ip) -> Quality last reported, for transition logging
         self.quality = {}
         self.both_degraded = False
+        self.rule_quota_drops = 0
+        self.host_quota_drops = 0
         self.monitor_thread = hub.spawn(self._monitor)
 
     def register_host(self, ip):
-        """Register an IP to be monitored by the background thread"""
+        """Register an IP to be monitored by the background thread (bounded against spoof floods)."""
+        if ip in self.known_hosts:
+            return True
+        if len(self.known_hosts) >= self.MAX_KNOWN_HOSTS:
+            # Reclaim first idle ALLOW host before dropping new tracking entries
+            reclaimed = None
+            for cand in self.known_hosts:
+                states = [
+                    (v[0] if isinstance(v, tuple) else v)
+                    for (dpid, h_ip), v in self.installed.items()
+                    if h_ip == cand
+                ]
+                if not states or all(s == Action.ALLOW for s in states):
+                    reclaimed = cand
+                    break
+            if reclaimed is not None:
+                self.known_hosts.remove(reclaimed)
+                for k in [k for k in self.installed if k[1] == reclaimed]:
+                    del self.installed[k]
+            else:
+                self.host_quota_drops += 1
+                return False
         self.known_hosts.add(ip)
+        return True
 
     def _resolve(self, signal, ip, reading, telemetry_state, observed, now):
         key = (signal, ip)
@@ -109,9 +135,32 @@ class TrustChangeDetector:
             elif prev in (Quality.HELD, Quality.UNAVAILABLE):
                 logger.info("Host=%s %s recovered (%s)", ip, signal, r.quality.name)
 
+    def _active_non_allow_count(self, dpid):
+        count = 0
+        for (d, _), entry in self.installed.items():
+            if d == dpid:
+                act = entry[0] if isinstance(entry, tuple) else entry
+                if act in IP_POLICY_PRIORITY:
+                    count += 1
+        return count
+
+    def _is_non_allow_installed(self, key):
+        entry = self.installed.get(key)
+        act = entry[0] if isinstance(entry, tuple) else entry
+        return act in IP_POLICY_PRIORITY
+
     def enforce(self, datapath, ip, action, target_info=None):
         """Idempotently apply `action` for `ip` on `datapath`. Returns True if rules were sent."""
         key = (datapath.id, ip)
+        if action in IP_POLICY_PRIORITY and not self._is_non_allow_installed(key):
+            if self._active_non_allow_count(datapath.id) >= self.MAX_ADG_IP_RULES_PER_DP:
+                self.rule_quota_drops += 1
+                if self.rule_quota_drops == 1 or self.rule_quota_drops % 100 == 0:
+                    logger.warning(
+                        "[QUOTA] Switch %s reached MAX_ADG_IP_RULES_PER_DP=%s; skipping new %s rule for %s",
+                        datapath.id, self.MAX_ADG_IP_RULES_PER_DP, action.name, ip,
+                    )
+                return False
         if action == Action.REDIRECT:
             if target_info is None and hasattr(self.controller, "get_deception_target_info"):
                 target_info = self.controller.get_deception_target_info(ip)

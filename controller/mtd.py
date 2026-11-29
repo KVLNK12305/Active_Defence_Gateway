@@ -8,6 +8,7 @@ updates OpenFlow rules with verified ordering, and reaps drained targets.
 """
 
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
@@ -48,7 +49,12 @@ class MTDTransitionRecord:
 class MTDManager:
     """Manages MTD target rotation, connection preservation, and flow lifecycle."""
 
-    def __init__(self, targets: Optional[List[MTDTarget]] = None, drain_timeout_s: float = 15.0):
+    def __init__(
+        self,
+        targets: Optional[List[MTDTarget]] = None,
+        drain_timeout_s: float = 15.0,
+        max_pins_per_host: Optional[int] = None,
+    ):
         if not targets:
             # Default pool for Phase 3 evaluation: rotating service ports on hp (8888 -> 8889 -> 8890)
             self.targets = [
@@ -61,24 +67,38 @@ class MTDManager:
 
         self.current_idx = 0
         self.drain_timeout_s = drain_timeout_s
+        self.max_pins_per_host = (
+            max_pins_per_host
+            if max_pins_per_host is not None
+            else int(os.environ.get("ADG_MTD_MAX_PINS_PER_HOST", "256"))
+        )
         # Draining targets: target_id -> (MTDTarget, drain_start_time)
         self.draining_targets: Dict[str, Tuple[MTDTarget, float]] = {}
         # Established sessions: (client_ip, client_port) -> target_id
         self.active_sessions: Dict[Tuple[str, int], str] = {}
         self.history: List[MTDTransitionRecord] = []
         self.is_degraded: bool = False
+        self.pin_quota_rejections: int = 0
 
     @property
     def current_target(self) -> MTDTarget:
         return self.targets[self.current_idx]
 
-    def register_session(self, client_ip: str, client_port: int, target_id: Optional[str] = None):
-        """Registers an active TCP session mapped to a deception target. Idempotent against duplicate registrations."""
+    def register_session(self, client_ip: str, client_port: int, target_id: Optional[str] = None) -> bool:
+        """Registers an active TCP session mapped to a deception target (bounded per client IP)."""
         key = (client_ip, client_port)
         if key in self.active_sessions:
-            return  # Duplicate registration: preserve existing target binding
+            return True  # Duplicate registration: preserve existing target binding
+        if self.max_pins_per_host > 0:
+            host_pins = sum(1 for (ip, _) in self.active_sessions if ip == client_ip)
+            if host_pins >= self.max_pins_per_host:
+                self.pin_quota_rejections += 1
+                logger.warning("[MTD QUOTA] Pin limit %s reached for host %s; ignoring session :%s",
+                               self.max_pins_per_host, client_ip, client_port)
+                return False
         tid = target_id or self.current_target.target_id
         self.active_sessions[key] = tid
+        return True
 
     def release_session(self, client_ip: str, client_port: int, controller=None):
         """Removes a finished TCP session and any associated connection-specific rules."""
@@ -223,9 +243,12 @@ class MTDManager:
 
         for client_ip in redirect_hosts:
             client_out = 2
+            hp_out = 3
             if hasattr(controller, "ip_to_mac") and client_ip in controller.ip_to_mac:
                 c_mac = controller.ip_to_mac[client_ip]
                 client_out = controller.mac_to_port.get(datapath.id, {}).get(c_mac, 2)
+            if hasattr(controller, "mac_to_port"):
+                hp_out = controller.mac_to_port.get(datapath.id, {}).get(new_target.hp_mac, hp_out)
 
             t_info = {
                 "target_id": new_target.target_id,
@@ -235,13 +258,16 @@ class MTDManager:
                 "hp_ip": new_target.hp_ip,
                 "hp_mac": new_target.hp_mac,
                 "hp_port": new_target.hp_port,
-                "hp_out_port": 3,
+                "hp_out_port": hp_out,
                 "client_out_port": client_out,
             }
 
             # 1. Connection-aware forwarding: pin established sessions on old_target at priority 160
             for (sess_ip, sess_port), tid in list(self.active_sessions.items()):
                 if sess_ip == client_ip and tid == old_target.target_id:
+                    old_hp_out = hp_out
+                    if hasattr(controller, "mac_to_port"):
+                        old_hp_out = controller.mac_to_port.get(datapath.id, {}).get(old_target.hp_mac, old_hp_out)
                     # Specific forward flow for established session -> old_target
                     match_sess_fwd = parser.OFPMatch(
                         eth_type=0x0800,
@@ -255,7 +281,7 @@ class MTDManager:
                         parser.OFPActionSetField(eth_dst=old_target.hp_mac),
                         parser.OFPActionSetField(ipv4_dst=old_target.hp_ip),
                         parser.OFPActionSetField(tcp_dst=old_target.hp_port),
-                        parser.OFPActionOutput(3)
+                        parser.OFPActionOutput(old_hp_out)
                     ]
                     inst_sess_fwd = [parser.OFPInstructionActions(ofproto.OFPIT_APPLY_ACTIONS, actions_sess_fwd)]
                     mod_sess_fwd = parser.OFPFlowMod(
@@ -334,7 +360,7 @@ class MTDManager:
                 parser.OFPActionSetField(eth_dst=new_target.hp_mac),
                 parser.OFPActionSetField(ipv4_dst=new_target.hp_ip),
                 parser.OFPActionSetField(tcp_dst=new_target.hp_port),
-                parser.OFPActionOutput(3)
+                parser.OFPActionOutput(hp_out)
             ]
             inst_fwd_new = [parser.OFPInstructionActions(ofproto.OFPIT_APPLY_ACTIONS, actions_fwd_new)]
             mod_fwd_new = parser.OFPFlowMod(
