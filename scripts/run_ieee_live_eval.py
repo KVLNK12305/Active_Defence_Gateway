@@ -589,7 +589,8 @@ def main():
     summary = {"trials": args.trials, "stages": {}}
 
     if "acceptance" in stages:
-        print("\n=== LIVE ACCEPTANCE: RESTART & SIGKILL OUTAGE ===")
+        print("\n=== LIVE ACCEPTANCE: RESTART & SIGKILL OUTAGE (~2 min total) ===", flush=True)
+        print("  [Note] Mininet prints 'Unable to contact remote controller' before controller startup; this is normal.", flush=True)
         # Force synchronous execution inside live_harness (ADG_HARNESS_SESSION=1)
         run_sync([VENV_PY, str(ROOT_DIR / "tests" / "live_restart_during_drop.py")],
                  extra_env={"ADG_HARNESS_SESSION": "1"})

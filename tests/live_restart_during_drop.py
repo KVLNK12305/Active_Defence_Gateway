@@ -221,7 +221,10 @@ def scenario(run: LiveRun, state):
     run.mark("attack_stopped")
     time.sleep(1.0)
     start_daemon(2)
-    time.sleep(SILENT_S)                                     # h1 silent: daemon #2 never scores it
+    t_hold_start = time.time()
+    while (time.time() - t_hold_start) < SILENT_S:           # h1 silent: daemon #2 never scores it
+        time.sleep(min(10.0, SILENT_S - (time.time() - t_hold_start)))
+        print(f"  [restart hold] {min(int(SILENT_S), int(time.time() - t_hold_start))}/{int(SILENT_S)}s", flush=True)
 
     # P3 recovery: benign traffic lets daemon #2 score h1
     state["phase"] = "p3_recovery"

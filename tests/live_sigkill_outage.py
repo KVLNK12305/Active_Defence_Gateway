@@ -214,7 +214,10 @@ def scenario(run: LiveRun, state):
     run.mark("attack_stopped")
 
     # Let staleness occur (5s) and hold expire (30s) while daemon is dead
-    time.sleep(SILENT_S)
+    t_hold_start = time.time()
+    while (time.time() - t_hold_start) < SILENT_S:
+        time.sleep(min(10.0, SILENT_S - (time.time() - t_hold_start)))
+        print(f"  [sigkill hold] {min(int(SILENT_S), int(time.time() - t_hold_start))}/{int(SILENT_S)}s", flush=True)
 
     # P3 recovery: start daemon #2 and send benign traffic
     state["phase"] = "p3_recovery"
