@@ -1,11 +1,25 @@
 use super::host_context::HostNetworkContext;
 use crate::telemetry_extensions::{destination_diversity, port_scan_score, rst_ratio};
 
-// Named weight constants for network risk components
+// Named weight constants for linear baseline & documentation
+#[allow(dead_code)]
 pub const W_DESTINATION_RISK: f64 = 0.25;
-pub const W_PORT_SCAN_RISK: f64 = 0.25;
+#[allow(dead_code)]
+pub const W_PORT_SCAN_RISK: f64 = 0.35;
+#[allow(dead_code)]
 pub const W_CONNECTION_FAILURE_RISK: f64 = 0.25;
-pub const W_GRAPH_CENTRALITY_RISK: f64 = 0.25;
+#[allow(dead_code)]
+pub const W_GRAPH_CENTRALITY_RISK: f64 = 0.15;
+
+// Calibrated noisy-OR sensitivity parameters per anomaly vector
+const ALPHA_DEST: f64 = 0.80;
+const ALPHA_PORT: f64 = 0.84;
+const ALPHA_FAIL: f64 = 0.78;
+const ALPHA_CENT: f64 = 0.45;
+const CENT_NORM_BYTES: f64 = 12_000.0;
+const MIN_DEST_FANOUT: u32 = 2;
+const MIN_PORT_SCAN_PORTS: u32 = 5;
+const MIN_RST_SAMPLES: u64 = 5;
 
 /// Length (seconds) of the FlowTable window over which `HostNetworkContext` rates are expressed.
 /// Must equal the FlowTable timeout used by the daemon (30 s).
@@ -23,37 +37,46 @@ pub struct NetworkRiskScore {
 pub struct NetworkRiskEngine;
 
 impl NetworkRiskEngine {
-    /// Computes the Network Risk Score (0.0 to 1.0) based on network context and graph centrality.
-    ///
-    /// Formula:
-    /// network_risk = w1 * destination_risk +
-    ///                w2 * port_scan_risk +
-    ///                w3 * connection_failure_risk +
-    ///                w4 * graph_centrality_risk
-    ///
-    /// Note: This is an independent research metric and does NOT modify TrustEngine scores.
+    /// Computes the calibrated Network Risk Score (0.0 to 1.0) using sample-guarded
+    /// anomaly vectors combined via probabilistic noisy-OR fusion:
+    ///   R = 1 - prod_i (1 - alpha_i * r_i)
     pub fn compute(
         _host_trust_score: u8,
         context: &HostNetworkContext,
         weighted_out_degree: f64,
     ) -> NetworkRiskScore {
-        // Every component is a ratio clamped to [0,1] so no single signal can dominate the total.
-        let dest_risk = destination_diversity(context.unique_dst_ips, context.flow_count).clamp(0.0, 1.0);
+        // Guard destination diversity against normal 1-2 destination client traffic (Workload A/F).
+        let dest_risk = if context.unique_dst_ips <= MIN_DEST_FANOUT {
+            0.0
+        } else {
+            let ratio = destination_diversity(context.unique_dst_ips, context.flow_count).clamp(0.0, 1.0);
+            let fanout_scale = ((context.unique_dst_ips - MIN_DEST_FANOUT) as f64 / 12.0).clamp(0.0, 1.0);
+            (ratio * fanout_scale).clamp(0.0, 1.0)
+        };
 
-        // Flow events observed in the window (rate * window). Zero events => zero score
-        // (port_scan_score returns 0.0 for a zero denominator).
-        let total_packets = (context.packets_per_second * FLOW_WINDOW_SECS).round() as u64;
-        let port_risk = port_scan_score(context.unique_dst_ports, total_packets).clamp(0.0, 1.0);
+        // Guard port-scan detection against small legitimate port sets (e.g. HTTP 80 + 8080).
+        let total_events = (context.packets_per_second * FLOW_WINDOW_SECS).round() as u64;
+        let port_risk = if context.unique_dst_ports < MIN_PORT_SCAN_PORTS || total_events == 0 {
+            0.0
+        } else {
+            let ratio = port_scan_score(context.unique_dst_ports, total_events).clamp(0.0, 1.0);
+            let breadth = ((context.unique_dst_ports - (MIN_PORT_SCAN_PORTS - 1)) as f64 / 20.0).clamp(0.0, 1.0);
+            (ratio * breadth).clamp(0.0, 1.0)
+        };
 
-        let conn_fail_risk = rst_ratio(context.rst_count, context.flow_count as u64).clamp(0.0, 1.0);
+        let conn_fail_risk = if context.rst_count < MIN_RST_SAMPLES {
+            0.0
+        } else {
+            rst_ratio(context.rst_count, context.flow_count as u64).clamp(0.0, 1.0)
+        };
 
-        // Normalize graph centrality risk based on weighted out-degree
-        let centrality_risk = (weighted_out_degree / 50_000.0).clamp(0.0, 1.0);
+        let centrality_risk = (weighted_out_degree / CENT_NORM_BYTES).clamp(0.0, 1.0);
 
-        let total = (W_DESTINATION_RISK * dest_risk)
-            + (W_PORT_SCAN_RISK * port_risk)
-            + (W_CONNECTION_FAILURE_RISK * conn_fail_risk)
-            + (W_GRAPH_CENTRALITY_RISK * centrality_risk);
+        let total = 1.0
+            - (1.0 - ALPHA_DEST * dest_risk)
+                * (1.0 - ALPHA_PORT * port_risk)
+                * (1.0 - ALPHA_FAIL * conn_fail_risk)
+                * (1.0 - ALPHA_CENT * centrality_risk);
 
         NetworkRiskScore {
             total: total.clamp(0.0, 1.0),
@@ -234,5 +257,39 @@ mod tests {
         };
         let s = NetworkRiskEngine::compute(100, &ctx, 0.0);
         assert!(s.destination_risk <= 1.0 && s.port_scan_risk <= 1.0 && s.connection_failure_risk <= 1.0);
+    }
+
+    #[test]
+    fn test_benign_bulk_transfer_does_not_overlap_port_scan() {
+        // Simulates Workload A/F: 1-2 destination servers, 2 ports (80/8080), 2 flows.
+        let benign = HostNetworkContext {
+            host_ip: 0x0A000001,
+            unique_dst_ips: 2,
+            unique_dst_ports: 2,
+            flow_count: 2,
+            rst_count: 0,
+            bytes_per_second: 50.0,
+            packets_per_second: 0.15,
+            min_packet_size: 54,
+            max_packet_size: 74,
+        };
+        let benign_score = NetworkRiskEngine::compute(100, &benign, 200.0);
+
+        // Simulates Workload B: 100-port single-target SYN scan (~100 flows, 6000 control bytes).
+        let syn_scan = HostNetworkContext {
+            host_ip: 0x0A000001,
+            unique_dst_ips: 1,
+            unique_dst_ports: 100,
+            flow_count: 100,
+            rst_count: 0,
+            bytes_per_second: 200.0,
+            packets_per_second: 100.0 / FLOW_WINDOW_SECS,
+            min_packet_size: 54,
+            max_packet_size: 60,
+        };
+        let scan_score = NetworkRiskEngine::compute(50, &syn_scan, 6000.0);
+
+        assert!(benign_score.total < 0.05, "Benign bulk risk should be near 0 (got {})", benign_score.total);
+        assert!(scan_score.total >= 0.80, "100-port SYN scan must cross MIRROR threshold 0.80 (got {})", scan_score.total);
     }
 }

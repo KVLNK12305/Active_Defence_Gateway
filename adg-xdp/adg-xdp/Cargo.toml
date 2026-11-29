@@ -44,6 +44,14 @@ cargo_metadata = { workspace = true }
 # features.
 adg-xdp-ebpf = { path = "../adg-xdp-ebpf" }
 
+[lib]
+name = "adg_xdp"
+path = "src/lib.rs"
+
 [[bin]]
 name = "adg-xdp"
 path = "src/main.rs"
+
+[[bin]]
+name = "adg-replay"
+path = "src/bin/adg_replay.rs"

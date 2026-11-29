@@ -29,7 +29,7 @@ mod network_intelligence;
 mod permissions;
 
 use profiler::HostProfiler;
-use trust::TrustEngine;
+use trust::TrustTracker;
 
 fn get_ktime_ns() -> u64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -131,7 +131,7 @@ async fn main() -> anyhow::Result<()> {
     program.attach(&iface, XdpFlags::default())
         .context("failed to attach the XDP program with default flags - try changing XdpFlags::default() to XdpFlags::SKB_MODE")?;
 
-    let host_stats: HashMap<_, u32, HostStats> =
+    let mut host_stats: HashMap<_, u32, HostStats> =
         HashMap::try_from(ebpf.take_map("HOST_STATS").ok_or_else(|| anyhow::anyhow!("HOST_STATS map not found"))?)?;
 
     // Look up dedicated ADG group for secure non-root controller read access.
@@ -161,7 +161,7 @@ async fn main() -> anyhow::Result<()> {
     }
     ext_stats_map.pin(ext_pin_path).context("Failed to pin EXTENDED_HOST_STATS map")?;
     // Note: EXTENDED_HOST_STATS remains root-only (mode 0600) as no non-root component consumes it.
-    let _ext_stats_bpf: HashMap<_, u32, ExtendedHostStats> = HashMap::try_from(ext_stats_map)?;
+    let mut ext_stats_bpf: HashMap<_, u32, ExtendedHostStats> = HashMap::try_from(ext_stats_map)?;
 
     let host_risk_map = ebpf.take_map("HOST_RISK").ok_or_else(|| anyhow::anyhow!("HOST_RISK map not found"))?;
     let risk_pin_path = "/sys/fs/bpf/HOST_RISK";
@@ -276,8 +276,11 @@ async fn main() -> anyhow::Result<()> {
         }));
     }
 
-    // Track previous snapshots for windowed delta computation
+    // Track previous snapshots and asymmetric EWMA trust memory per host
     let mut prev_snapshots: collections::HashMap<Ipv4Addr, HostStats> = collections::HashMap::new();
+    let mut trust_tracker = TrustTracker::new();
+    let map_high_watermark: usize = ((adg_xdp_common::MAX_ENTRIES as usize) * 8) / 10;
+    const IDLE_EVICT_NS: u64 = 60_000_000_000; // 60 s idle before pruning under map pressure
 
     println!("Attached XDP program to {iface}. Monitoring HOST_STATS and populating HOST_TRUST map...");
     
@@ -346,8 +349,8 @@ async fn main() -> anyhow::Result<()> {
 
                         // Create HostProfile from windowed delta
                         let profile = HostProfiler::build((*ip).into(), &delta, current_time);
-                        // Compute TrustScore
-                        let trust = TrustEngine::compute(&profile);
+                        // Compute sample-guarded continuous trust score with asymmetric EWMA memory
+                        let trust = trust_tracker.update(*ip, &profile);
                         
                         // Populate HOST_TRUST eBPF map
                         let trust_entry = TrustEntry {
@@ -371,9 +374,10 @@ async fn main() -> anyhow::Result<()> {
                             network_intelligence::network_risk::FLOW_WINDOW_SECS
                         );
                         
-                        // Supplement context with live graph metrics
+                        // Supplement context with live outgoing graph edges (never bidirectional neighbors)
+                        let out_neighbors = sg_guard.outgoing_edges(ip_u32).len();
+                        context.unique_dst_ips = std::cmp::max(context.unique_dst_ips, out_neighbors as u32);
                         let neighbors = sg_guard.neighbors(ip_u32);
-                        context.unique_dst_ips = std::cmp::max(context.unique_dst_ips, neighbors.len() as u32);
                         
                         // Compute weighted degree from live SecurityGraph
                         let (_in_deg, out_deg) = network_intelligence::graph_algorithms::weighted_degree(&sg_guard, ip_u32);
@@ -438,9 +442,46 @@ async fn main() -> anyhow::Result<()> {
                         expired_edges, ft_guard.len(), events_total);
                     println!("===== END CYCLE =====\n");
 
-                    // Update previous snapshots for next window
-                    for (ip, stats) in entries {
-                        prev_snapshots.insert(ip, stats);
+                    // Update previous snapshots for next window and guard BPF maps against spoof-flood exhaustion
+                    let host_count = entries.len();
+                    for (ip, stats) in &entries {
+                        prev_snapshots.insert(*ip, *stats);
+                    }
+                    if host_count >= map_high_watermark {
+                        let mut evict_candidates: Vec<(u64, Ipv4Addr)> = entries
+                            .iter()
+                            .filter_map(|(ip, stats)| {
+                                let idle = current_time.saturating_sub(stats.last_seen);
+                                let ip_u32: u32 = (*ip).into();
+                                let trusted = host_trust
+                                    .get(&ip_u32, 0)
+                                    .map(|e| e.score >= 90)
+                                    .unwrap_or(true);
+                                if idle >= IDLE_EVICT_NS && trusted {
+                                    Some((stats.last_seen, *ip))
+                                } else {
+                                    None
+                                }
+                            })
+                            .collect();
+                        evict_candidates.sort_by_key(|(ls, _)| *ls);
+                        let target_prune = (host_count.saturating_sub(map_high_watermark) + 256)
+                            .min(evict_candidates.len());
+                        for (_, ip) in evict_candidates.into_iter().take(target_prune) {
+                            let ip_u32: u32 = ip.into();
+                            let _ = host_stats.remove(&ip_u32);
+                            let _ = ext_stats_bpf.remove(&ip_u32);
+                            let _ = host_trust.remove(&ip_u32);
+                            let _ = host_risk_bpf.remove(&ip_u32);
+                            prev_snapshots.remove(&ip);
+                            trust_tracker.remove(&ip);
+                        }
+                        if target_prune > 0 {
+                            warn!(
+                                "HOST_STATS occupancy {}/{} >= watermark; evicted {} idle trusted entries",
+                                host_count, adg_xdp_common::MAX_ENTRIES, target_prune
+                            );
+                        }
                     }
                 } else {
                     debug!("HOST_STATS map currently empty.");

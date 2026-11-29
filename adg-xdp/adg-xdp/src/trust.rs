@@ -1,9 +1,19 @@
-use crate::profiler::{FragBehavior, HostProfile, SynBehavior};
+use std::collections::HashMap;
+use std::net::Ipv4Addr;
+use crate::profiler::{ActivityLevel, FragBehavior, HostProfile, SynBehavior};
 
 // ===== Penalty Constants =====
+#[cfg_attr(not(test), allow(dead_code))]
 const MODERATE_SYN_PENALTY: i32 = 20;
+#[cfg_attr(not(test), allow(dead_code))]
 const AGGRESSIVE_SYN_PENALTY: i32 = 50;
+#[cfg_attr(not(test), allow(dead_code))]
 const FRAGMENTATION_PENALTY: i32 = 85;
+
+// Asymmetric EWMA recovery rates per 2-second poll cycle.
+const RECOVERY_ALPHA_HIGH_ACTIVE: f64 = 0.35;
+const RECOVERY_ALPHA_LOW_ACTIVE: f64 = 0.20;
+const RECOVERY_ALPHA_IDLE: f64 = 0.12;
 
 // ===== TrustScore =====
 pub struct TrustScore {
@@ -47,6 +57,7 @@ pub struct TrustEngine;
 
 impl TrustEngine {
     /// Computes trust score using SYN behavior and fragmentation analysis.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn compute(profile: &HostProfile) -> TrustScore {
         let mut trust: i32 = 100;
         let mut syn_contribution: i32 = 0;
@@ -82,6 +93,87 @@ impl TrustEngine {
             syn_contribution,
             frag_contribution,
         }
+    }
+
+    /// Computes a continuous 0..=100 trust score directly from sample-guarded SYN and
+    /// fragmentation ratios so intermediate Normal (70-89), Suspicious (40-69), and
+    /// Untrusted (0-39) bands reflect attack severity smoothly.
+    pub fn compute_continuous(profile: &HostProfile) -> TrustScore {
+        let mut trust: i32 = 100;
+        let syn_contribution: i32 = match profile.syn_behavior {
+            SynBehavior::Normal | SynBehavior::Unknown => 0,
+            SynBehavior::Moderate => {
+                let r = profile.syn_ratio().clamp(0.05, 0.20);
+                let frac = (r - 0.05) / 0.15;
+                -(15.0 + 14.0 * frac).round() as i32 // -15..-29 -> Trust 71..85 (Normal band)
+            }
+            SynBehavior::Aggressive => {
+                let r = profile.syn_ratio().clamp(0.20, 0.80);
+                let frac = (r - 0.20) / 0.60;
+                -(31.0 + 29.0 * frac).round() as i32 // -31..-60 -> Trust 40..69 (Suspicious band)
+            }
+        };
+
+        let frag_contribution: i32 = match profile.frag_behavior {
+            FragBehavior::Normal => 0,
+            FragBehavior::Anomalous => {
+                let r = profile.frag_ratio().clamp(0.05, 0.50);
+                let frac = ((r - 0.05) / 0.45).clamp(0.0, 1.0);
+                -(65.0 + 30.0 * frac).round() as i32 // -65..-95 -> Trust 5..35 (Untrusted band)
+            }
+        };
+
+        trust = (trust + syn_contribution + frag_contribution).clamp(0, 100);
+        TrustScore {
+            score: trust as u8,
+            syn_contribution,
+            frag_contribution,
+        }
+    }
+}
+
+/// Stateful per-host trust tracker applying asymmetric EWMA smoothing:
+/// fast drops during attack bursts (alpha_down = 1.0) and activity-modulated
+/// gradual recovery across clean cycles to resist sub-window pulsing evasion.
+#[derive(Debug, Default)]
+pub struct TrustTracker {
+    state: HashMap<Ipv4Addr, f64>,
+}
+
+impl TrustTracker {
+    pub fn new() -> Self {
+        Self { state: HashMap::new() }
+    }
+
+    pub fn update(&mut self, ip: Ipv4Addr, profile: &HostProfile) -> TrustScore {
+        let inst = TrustEngine::compute_continuous(profile);
+        let inst_score = inst.score as f64;
+        let smoothed = match self.state.get(&ip).copied() {
+            Some(prev) if inst_score > prev => {
+                let alpha = match profile.activity {
+                    ActivityLevel::High | ActivityLevel::Medium => RECOVERY_ALPHA_HIGH_ACTIVE,
+                    ActivityLevel::Low => RECOVERY_ALPHA_LOW_ACTIVE,
+                    ActivityLevel::Idle => RECOVERY_ALPHA_IDLE,
+                };
+                ((1.0 - alpha) * prev + alpha * inst_score).clamp(0.0, 100.0)
+            }
+            _ => inst_score,
+        };
+        self.state.insert(ip, smoothed);
+        TrustScore {
+            score: smoothed.round().clamp(0.0, 100.0) as u8,
+            syn_contribution: inst.syn_contribution,
+            frag_contribution: inst.frag_contribution,
+        }
+    }
+
+    pub fn remove(&mut self, ip: &Ipv4Addr) {
+        self.state.remove(ip);
+    }
+
+    #[allow(dead_code)]
+    pub fn len(&self) -> usize {
+        self.state.len()
     }
 }
 
@@ -200,5 +292,44 @@ mod tests {
         profile.icmp = 500;
         let score = TrustEngine::compute(&profile);
         assert_eq!(score.score, 100, "ICMP is diagnostic, not malicious");
+    }
+
+    #[test]
+    fn test_continuous_scoring_populates_suspicious_band() {
+        let mut p_low = create_profile(SynBehavior::Aggressive);
+        p_low.tcp = 100;
+        p_low.syn = 25; // R_SYN = 0.25 -> ~67
+        let s_low = TrustEngine::compute_continuous(&p_low);
+
+        let mut p_high = create_profile(SynBehavior::Aggressive);
+        p_high.tcp = 100;
+        p_high.syn = 75; // R_SYN = 0.75 -> ~42
+        let s_high = TrustEngine::compute_continuous(&p_high);
+
+        assert!(s_low.score >= 60 && s_low.score <= 69, "score={}", s_low.score);
+        assert!(s_high.score >= 40 && s_high.score <= 48, "score={}", s_high.score);
+        assert!(s_low.score > s_high.score);
+    }
+
+    #[test]
+    fn test_tracker_resists_pulsing_attack_with_gradual_recovery() {
+        let mut tracker = TrustTracker::new();
+        let ip = Ipv4Addr::new(10, 0, 0, 1);
+
+        let mut attack = create_profile(SynBehavior::Aggressive);
+        attack.tcp = 100;
+        attack.syn = 50; // R_SYN = 0.50 -> ~55
+        let t0 = tracker.update(ip, &attack);
+        assert!(t0.score < 70, "Attack must immediately drop into REDIRECT/MIRROR range");
+
+        // Next 2s cycle: attacker goes silent (Idle pulsing gap) -> must remain suspicious!
+        let mut silent = create_profile(SynBehavior::Normal);
+        silent.packets = 0;
+        silent.tcp = 0;
+        silent.syn = 0;
+        silent.activity = ActivityLevel::Idle;
+        let t1 = tracker.update(ip, &silent);
+        assert!(t1.score < 70, "Idle pulsing window must stay below ALLOW (got {})", t1.score);
+        assert!(t1.score > t0.score && t1.score < 100);
     }
 }

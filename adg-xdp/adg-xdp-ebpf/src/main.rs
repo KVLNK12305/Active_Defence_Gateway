@@ -19,11 +19,11 @@ use aya_ebpf::{
     maps::{HashMap, PerfEventArray},
     programs::XdpContext,
 };
-use aya_log_ebpf::info;
 
 const TCP_FIN: u16 = 0x0001;
 const TCP_SYN: u16 = 0x0002;
 const TCP_RST: u16 = 0x0004;
+const TCP_ACK: u16 = 0x0010;
 
 #[map]
 static HOST_STATS: HashMap<u32, HostStats> =
@@ -48,7 +48,8 @@ static FLOW_EVENTS: PerfEventArray<FlowEvent> = PerfEventArray::new(0);
 pub fn adg_xdp(ctx: XdpContext) -> u32 {
     match try_adg_xdp(ctx) {
         Ok(ret) => ret,
-        Err(_) => xdp_action::XDP_ABORTED,
+        // Strictly passive observer: pass truncated or non-standard L2 frames safely.
+        Err(_) => xdp_action::XDP_PASS,
     }
 }
 
@@ -99,7 +100,8 @@ fn try_adg_xdp(ctx: XdpContext) -> Result<u32, ()> {
         if let Ok(tcp_ptr) = ptr_at::<TcpHdr>(&ctx, tcp_offset) {
             let tcp = unsafe { core::ptr::read_unaligned(tcp_ptr) };
             let flags = u16::from_be(tcp.data_offset_reserved_flags) & 0x01FF;
-            if flags & TCP_SYN != 0 {
+            // Count pure SYN connection initiations (SYN && !ACK) so server SYN-ACKs are not penalized.
+            if (flags & TCP_SYN) != 0 && (flags & TCP_ACK) == 0 {
                 is_syn = 1;
             }
             if flags & TCP_RST != 0 {
@@ -208,8 +210,6 @@ fn try_adg_xdp(ctx: XdpContext) -> Result<u32, ()> {
         };
         let _ = EXTENDED_HOST_STATS.insert(&src_addr, &initial_ext, 0);
     }
-
-    info!(&ctx, "packet seen from src: {:i}, action: PASS", ipv4.src_addr);
 
     Ok(xdp_action::XDP_PASS)
 }
