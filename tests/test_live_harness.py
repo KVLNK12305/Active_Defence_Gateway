@@ -16,9 +16,11 @@ import live_harness as lh
 
 PY = sys.executable
 SHORT = ((signal.SIGINT, 0.5), (signal.SIGTERM, 0.5), (signal.SIGKILL, 2.0))
-IGNORE_INT = "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"
-IGNORE_INT_TERM = ("import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); "
-                   "signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)")
+IGNORE_INT = ("import os,pathlib,signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); "
+              "r=os.environ.get('ADG_CHILD_READY'); r and pathlib.Path(r).write_text('1'); time.sleep(60)")
+IGNORE_INT_TERM = ("import os,pathlib,signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); "
+                   "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                   "r=os.environ.get('ADG_CHILD_READY'); r and pathlib.Path(r).write_text('1'); time.sleep(60)")
 
 
 def alive(pid):
@@ -98,7 +100,14 @@ SCRIPT = textwrap.dedent('''
     run = lh.LiveRun(run_dir, steps={steps!r})
     run.install_signal_handlers()
     run.mark("session", {{"pid": os.getpid(), "sid": os.getsid(0), "pgid": os.getpgid(0)}})
-    child = run.spawn("child", [sys.executable, "-c", {child!r}], run_dir / "child.log")
+    ready_file = run_dir / "child_ready"
+    cenv = dict(os.environ, ADG_CHILD_READY=str(ready_file))
+    child = run.spawn("child", [sys.executable, "-c", {child!r}], run_dir / "child.log", env=cenv)
+    if "ADG_CHILD_READY" in {child!r}:
+        for _ in range(100):
+            if ready_file.exists():
+                break
+            time.sleep(0.02)
     try:
         run.mark("ready")
         while True:

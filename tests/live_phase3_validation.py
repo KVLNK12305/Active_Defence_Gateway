@@ -248,26 +248,25 @@ class LivePhase3Validator:
 
     def step_start_hp_services(self):
         log_step("STEP 3: START DECEPTION SERVICES ON HP (10.0.0.3)")
-        from services.honeypot import HoneypotServer
-        from services.tarpit import TarpitServer
-
-        # Start Honeypot on port 8080 inside hp network namespace
-        # We start directly using Python in background inside hp namespace
+        runner = ROOT_DIR / "tests" / "helpers" / "hp_services_runner.py"
+        ready_file = EVAL_DIR / "hp_services.ready"
+        if ready_file.exists():
+            ready_file.unlink()
         hp_cmd = (
-            f"python3 -c '"
-            f"import sys; sys.path.append(\"{ROOT_DIR}\"); sys.path.append(\"{ROOT_DIR}/controller\"); "
-            f"from services.honeypot import HoneypotServer; "
-            f"from services.tarpit import TarpitServer; "
-            f"import time; "
-            f"hp = HoneypotServer(host=\"10.0.0.3\", port=8080); hp.start(); "
-            f"tp1 = TarpitServer(host=\"10.0.0.3\", port=8888, max_connections=50, idle_timeout=5.0, max_duration=15.0); tp1.start(); "
-            f"tp2 = TarpitServer(host=\"10.0.0.3\", port=8889, max_connections=50, idle_timeout=5.0, max_duration=15.0); tp2.start(); "
-            f"while True: time.sleep(1)"
-            f"' > {EVAL_DIR}/hp_services.log 2>&1 & echo $!"
+            f"{_venv_python} {runner} --ip {HP_IP} --hp-port 8080 "
+            f"--tarpit-ports 8888,8889,8890 --max-connections 50 "
+            f"--idle-timeout 10.0 --max-duration 30.0 --ready-file {ready_file} "
+            f"> {EVAL_DIR}/hp_services.log 2>&1 & echo $!"
         )
         pid_out = self.hp.cmd(hp_cmd).strip()
-        print(f"  Started Honeypot (8080) and Tarpits (8888, 8889) on hp (PID {pid_out})")
-        time.sleep(1)
+        for _ in range(50):
+            if ready_file.exists():
+                break
+            time.sleep(0.1)
+        else:
+            log_txt = (EVAL_DIR / "hp_services.log").read_text(errors="replace") if (EVAL_DIR / "hp_services.log").exists() else ""
+            raise RuntimeError(f"Deception services on hp failed to become ready: {log_txt}")
+        print(f"  Started Honeypot (8080) and Tarpits (8888, 8889, 8890) on hp (PID {pid_out})")
 
     def step_start_xdp_and_controller(self):
         log_step("STEP 4: START OBSERVATION (ADG-XDP) & ENFORCEMENT (OS-KEN)")
@@ -308,9 +307,11 @@ class LivePhase3Validator:
     def run_validations(self):
         log_step("STEP 5: EXECUTING LIVE INTEGRATION VALIDATION SCENARIOS")
 
-        # --- Baseline Ping ---
-        print("\n[Baseline] Testing normal connectivity before attack...")
+        # --- Baseline Ping (warm up MAC/IP learning on h1, h2, hp) ---
+        print("\n[Baseline] Testing normal connectivity & warming up host learning...")
         ping_res = self.h1.cmd(f"ping -c 2 {H2_IP}")
+        self.h2.cmd(f"ping -c 1 {H1_IP}")
+        self.hp.cmd(f"ping -c 1 {H2_IP}")
         if "0% packet loss" in ping_res:
             self.record_result("BASELINE_PING", "Legitimate h1 <-> h2 Ping", "PASS", "0% packet loss observed")
         else:
@@ -319,13 +320,17 @@ class LivePhase3Validator:
         # --- Trigger REDIRECT policy for h2 ---
         print("\n[Policy Trigger] Setting h2 (10.0.0.2) trust to 50 (Suspicious Range [40..69])...")
         set_host_trust_bpf(H2_IP, 50, 0)
-        time.sleep(2.5)  # Allow background reconciler (2s interval) to enforce
-
-        flows_after = dump_ovs_flows()
+        flows_after = ""
+        has_fwd = False
+        has_rev = False
+        for _ in range(30):
+            flows_after = dump_ovs_flows()
+            has_fwd = "nw_dst=10.0.0.1,tp_dst=80" in flows_after and "set_field:10.0.0.3->ip_dst" in flows_after
+            has_rev = "nw_src=10.0.0.3,tp_src=8888" in flows_after and "output:2" in flows_after
+            if has_fwd and has_rev:
+                break
+            time.sleep(0.25)
         (EVAL_DIR / "ovs_flows_redirect_installed.txt").write_text(flows_after)
-
-        has_fwd = "nw_dst=10.0.0.1,tp_dst=80" in flows_after and "set_field:10.0.0.3->ip_dst" in flows_after
-        has_rev = "nw_src=10.0.0.3,tp_src=8888" in flows_after and "output:2" in flows_after
 
         if has_fwd and has_rev:
             self.record_result("FLOW_REDIRECT_RULES", "OpenFlow Forward and Reverse NAT Rules Installed", "PASS",
@@ -480,14 +485,29 @@ class LivePhase3Validator:
         prio160_flow = f"tp_src={c1_port}" in flows_mtd and "8888" in flows_mtd
         prio150_flow = "tp_dst=8889" in flows_mtd
 
+        # PCAP verification of live session survival across rotation
+        pcap_proof = {}
+        try:
+            r_c1_pcap = sh(f"tcpdump -nn -r {EVAL_DIR}/capture_all.pcap 'tcp port {c1_port} and host 10.0.0.3 and port 8888'")
+            c1_pkts = len([ln for ln in r_c1_pcap.stdout.splitlines() if ln.strip()])
+            c2_port = res_c2.get("client_port")
+            c2_pkts = 0
+            if c2_port:
+                r_c2_pcap = sh(f"tcpdump -nn -r {EVAL_DIR}/capture_all.pcap 'tcp port {c2_port} and host 10.0.0.3 and port 8889'")
+                c2_pkts = len([ln for ln in r_c2_pcap.stdout.splitlines() if ln.strip()])
+            pcap_proof = {"c1_port_to_8888_packets": c1_pkts, "c2_port_to_8889_packets": c2_pkts}
+            (EVAL_DIR / "mtd_pcap_proof.json").write_text(json.dumps(pcap_proof, indent=2))
+        except Exception as pe:
+            pcap_proof = {"error": str(pe)}
+
         if c1_ok and c2_ok and prio160_flow and prio150_flow:
             self.record_result("SCENARIO_7_8_MTD_ROTATION",
                                "MTD Dynamic Target Rotation with Active Session Preservation", "PASS",
-                               {"c1": res_c1, "c2": res_c2, "prio160_installed": prio160_flow, "prio150_updated": prio150_flow})
+                               {"c1": res_c1, "c2": res_c2, "prio160_installed": prio160_flow, "prio150_updated": prio150_flow, "pcap_proof": pcap_proof})
         else:
             self.record_result("SCENARIO_7_8_MTD_ROTATION",
                                "MTD Dynamic Target Rotation with Active Session Preservation", "FAIL",
-                               {"c1": res_c1, "c2": res_c2, "prio160_installed": prio160_flow, "prio150_updated": prio150_flow})
+                               {"c1": res_c1, "c2": res_c2, "prio160_installed": prio160_flow, "prio150_updated": prio150_flow, "pcap_proof": pcap_proof})
 
         # --- Scenario 9: Honeypot & Tarpit Metrics ---
         print("\n[Scenario 9] Verifying Honeypot & Tarpit Metrics...")

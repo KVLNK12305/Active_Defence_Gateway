@@ -10,7 +10,7 @@ from adg_controller import ADGController
 from policy import Action, PolicyEngine, Quality, Resolved
 from telemetry import Reading, LookupStatus
 from flow import ADG_IP_POLICY_COOKIE
-from os_ken.lib.packet import packet, ethernet, ipv4
+from os_ken.lib.packet import packet, ethernet, ipv4, tcp
 
 class TestADGController(unittest.TestCase):
     def setUp(self):
@@ -207,6 +207,49 @@ class TestADGController(unittest.TestCase):
 
         # Verify datapath was registered
         self.assertIn(1, self.controller.datapaths)
+
+    def _create_tcp_event(self, src_ip='10.0.0.1', dst_ip='10.0.0.2', src_port=40000, dst_port=80, bits=0x02):
+        ev = MagicMock()
+        ev.msg.datapath.id = 1
+        ev.msg.datapath.ofproto = MagicMock()
+        ev.msg.datapath.ofproto.OFP_NO_BUFFER = 0xffffffff
+        ev.msg.datapath.ofproto.OFPP_FLOOD = 0xfffffffb
+        ev.msg.match = {"in_port": 1}
+        ev.msg.buffer_id = 0xffffffff
+        ev.msg.cookie = 0
+        pkt = packet.Packet()
+        pkt.add_protocol(ethernet.ethernet(dst='00:00:00:00:00:02', src='00:00:00:00:00:01', ethertype=0x0800))
+        pkt.add_protocol(ipv4.ipv4(src=src_ip, dst=dst_ip, proto=6))
+        pkt.add_protocol(tcp.tcp(src_port=src_port, dst_port=dst_port, bits=bits))
+        pkt.serialize()
+        ev.msg.data = pkt.data
+        return ev
+
+    def test_dedup_does_not_suppress_distinct_dst_ports(self):
+        self.trust_store_mock.read.return_value = Reading(100, LookupStatus.OK)
+        self.policy_engine_mock.decide_resolved.return_value = Action.ALLOW
+
+        self.controller.packet_in_handler(self._create_tcp_event(dst_port=80))
+        self.controller.packet_in_handler(self._create_tcp_event(dst_port=443))
+        # Both distinct ports within 1s must be processed
+        self.assertEqual(self.trust_store_mock.read.call_count, 2)
+
+        # Identical repeat to :80 within 1s must be deduplicated
+        self.controller.packet_in_handler(self._create_tcp_event(dst_port=80))
+        self.assertEqual(self.trust_store_mock.read.call_count, 2)
+
+    def test_mirror_inspector_detects_xmas_and_rate_limits(self):
+        ev = self._create_tcp_event(dst_port=22, bits=0x29)  # FIN|PSH|URG on SSH
+        ev.msg.cookie = ADG_IP_POLICY_COOKIE
+        self.controller.packet_in_handler(ev)
+        self.assertEqual(self.controller.mirror_copies, 1)
+        self.assertEqual(self.controller.mirror_inspector.alerts.get('10.0.0.1'), 1)
+
+        # Exceed per-second cap (20/s)
+        for _ in range(25):
+            self.controller.packet_in_handler(ev)
+        self.assertGreater(self.controller.mirror_inspector.rate_skipped, 0)
+        self.assertEqual(self.controller.pkt_seen, {})
 
 if __name__ == '__main__':
     unittest.main()

@@ -6,9 +6,13 @@ import subprocess
 import psutil
 import csv
 import statistics
+from pathlib import Path
 from mininet.net import Mininet
 from mininet.node import OVSSwitch, RemoteController
 from mininet.log import setLogLevel
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+VENV_OSKEN = str(ROOT_DIR / ".venv" / "bin" / "osken-manager")
 
 def log_header(title):
     print("\n" + "="*80)
@@ -37,7 +41,7 @@ def start_controllers(num_controllers=3, disable_dedup=False):
         if disable_dedup:
             env_vars += "export ADG_DISABLE_DEDUP=1; "
             
-        cmd = f"{env_vars} nohup osken-manager controller/adg_controller.py --ofp-tcp-listen-port {port} > {log_file} 2>&1 & echo $! > {pid_file}"
+        cmd = f"{env_vars} nohup {VENV_OSKEN} {ROOT_DIR}/controller/adg_controller.py --ofp-tcp-listen-port {port} > {log_file} 2>&1 & echo $! > {pid_file}"
         subprocess.run(cmd, shell=True, executable='/bin/bash')
     
     time.sleep(3)
@@ -228,7 +232,8 @@ if __name__ == "__main__":
     with open('/tmp/cpu_benchmark_results.json', 'w') as f:
         json.dump(results, f, indent=2)
         
-    csv_file = '/home/kushal/FYP/results/cpu_benchmark_raw.csv'
+    csv_file = str(ROOT_DIR / "results" / "cpu_benchmark_raw.csv")
+    (ROOT_DIR / "results").mkdir(parents=True, exist_ok=True)
     with open(csv_file, 'w') as f:
         f.write("config,trial,packetins,rate_pkt_s,agg_mean_cpu,per_ctl_mean_cpu,c1_mean,c2_mean,c3_mean\n")
         for r in results:
@@ -237,7 +242,7 @@ if __name__ == "__main__":
             c3m = r['stats'].get('C3', {}).get('mean', 0.0)
             f.write(f"{r['config']},{r['trial']},{r['packetins']},{r['rate']},{r['agg_mean']},{r['per_ctl_mean']},{c1m},{c2m},{c3m}\n")
             
-    md_file = '/home/kushal/FYP/results/cpu_benchmark_summary.md'
+    md_file = str(ROOT_DIR / "results" / "cpu_benchmark_summary.md")
     with open(md_file, 'w') as f:
         f.write("# CPU Benchmark Summary\n\n")
         f.write("This rigorous CPU benchmark replaces the historically unsupported 82.4% -> 6.2% claim.\n\n")

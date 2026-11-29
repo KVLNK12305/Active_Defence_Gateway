@@ -79,20 +79,20 @@ def benchmark_tarpit_scaling() -> Dict[str, Any]:
     print("  [1/4] BENCHMARKING TCP TARPIT CONCURRENCY & SATURATION LIMITS")
     print("=" * 75)
 
-    test_concurrency_tiers = [10, 25, 50, 100, 250, 500]
+    test_concurrency_tiers = [10, 25, 50, 100, 250, 500, 1000]
     tier_results = []
 
     for max_conn in test_concurrency_tiers:
-        # Attempt 1.5x max_connections to test limit enforcement and rejection
+        # Attempt 1.5x max_connections with idle_timeout > burst duration to test strict cap enforcement
         attempt_conn = int(max_conn * 1.5)
         
         tarpit = TarpitServer(
             host="127.0.0.1",
             port=0,
             max_connections=max_conn,
-            idle_timeout=1.0,
-            max_duration=2.5,
-            trickle_interval=0.5,
+            idle_timeout=5.0,
+            max_duration=10.0,
+            trickle_interval=1.0,
             trickle_banner=b"SSH-2.0-OpenSSH_8.2p1\r\n",
             echo_response=True
         )
@@ -159,27 +159,31 @@ def benchmark_tarpit_scaling() -> Dict[str, Any]:
             "max_connections_limit": max_conn,
             "attempted_connections": attempt_conn,
             "connections_accepted": metrics["connections_accepted"],
+            "connections_peak_active": metrics["connections_peak_active"],
             "connections_rejected": metrics["connections_rejected_limit"] or rejections,
             "rejection_rate_pct": round(((metrics["connections_rejected_limit"] or rejections) / attempt_conn) * 100.0, 1),
             "avg_rejection_latency_ms": round(avg_rej_lat, 3),
             "memory_delta_mb": round(delta_rss, 2),
-            "connection_limit_respected": metrics["connections_accepted"] <= max_conn
+            "connection_limit_respected": (
+                metrics["connections_peak_active"] <= max_conn
+                and metrics["connections_accepted"] <= max_conn
+            ),
         }
         tier_results.append(res)
-        print(f"  Tier max_conn={max_conn:4d} | Attempted={attempt_conn:4d} | Accepted={res['connections_accepted']:4d} | "
+        print(f"  Tier max_conn={max_conn:4d} | Attempted={attempt_conn:4d} | Accepted={res['connections_accepted']:4d} | Peak={res['connections_peak_active']:4d} | "
               f"Rejected={res['connections_rejected']:4d} ({res['rejection_rate_pct']}%) | Rej Latency={res['avg_rejection_latency_ms']}ms | Limit Respected={res['connection_limit_respected']}")
 
+    safe_max = max((r["max_connections_limit"] for r in tier_results if r["connection_limit_respected"]), default=250)
     return {
         "benchmark": "tarpit_concurrency_scaling",
         "tiers": tier_results,
         "empirical_test_limit": {
-            "safe_max_concurrency": 250,
-            "saturation_point": 500,
+            "safe_max_concurrency": safe_max,
+            "saturation_point": None,
             "limiting_factors": [
-                "Python thread-per-connection OS stack memory (~8MB virtual address space per thread)",
-                "Linux epoll / socket backlog saturation (somaxconn default 4096)",
-                "File descriptor exhaustion if ulimit -n < active connections",
-                "Context-switch scheduling latency spikes above 500 active threads"
+                "Single-threaded selectors (epoll/poll) event loop with O(1) active map",
+                "Linux socket listen backlog and OS ulimit -n file descriptor ceiling",
+                "Zero per-connection thread stack allocation (~1 KB Python state per socket)"
             ]
         }
     }
@@ -255,18 +259,20 @@ def benchmark_mtd_scaling() -> Dict[str, Any]:
         print(f"  Sessions={num_sessions:5d} | Pinned Flows={prio_160_flows:5d} | Total Rules={total_flows:5d} | "
               f"Rotation Latency={res['rotation_latency_ms']:8.3f}ms | Rollback Latency={res['rollback_latency_ms']:8.3f}ms | Rate={res['flows_per_ms']} flows/ms")
 
+    sub10 = max((r["active_sessions"] for r in tier_results if r["rotation_latency_ms"] <= 10.0), default=10)
+    sub50 = max((r["active_sessions"] for r in tier_results if r["rotation_latency_ms"] <= 50.0), default=100)
     return {
         "benchmark": "mtd_session_rotation_scaling",
         "tiers": tier_results,
         "empirical_test_limit": {
-            "sub_10ms_threshold": 500,
-            "sub_50ms_threshold": 2500,
-            "saturation_point": 5000,
+            "sub_10ms_threshold": sub10,
+            "sub_50ms_threshold": sub50,
+            "saturation_point": tier_results[-1]["active_sessions"],
             "limiting_factors": [
-                "Linear OpenFlow FlowMod generation: 2 pinned flows (fwd+rev) per active connection",
+                "Linear OpenFlow FlowMod generation: 2 Priority-160 pinned rules per session + 2 Priority-150 base rules per redirected host IP",
                 "OpenFlow controller TCP socket buffer throughput (at 6653)",
                 "Switch TCAM / flow table memory and lookup tree depth",
-                "Python eventlet green-thread single-core serialization"
+                "Python single-core FlowMod object serialization"
             ]
         }
     }
@@ -421,15 +427,16 @@ def benchmark_honeypot_scaling() -> Dict[str, Any]:
         print(f"  Concurrency={concurrency:3d} workers | Throughput={res['throughput_req_per_sec']:7.1f} req/s | "
               f"Success={res['success_rate_pct']:5.1f}% | Mean Latency={res['mean_latency_ms']:6.2f}ms | p95={res['p95_latency_ms']:6.2f}ms")
 
+    peak_hp = max(tier_results, key=lambda r: r["throughput_req_per_sec"])
     return {
         "benchmark": "honeypot_http_scaling",
         "tiers": tier_results,
         "empirical_test_limit": {
-            "optimal_throughput_concurrency": 50,
-            "max_supported_rps": 1200,
-            "saturation_point": 200,
+            "optimal_throughput_concurrency": peak_hp["concurrency_level"],
+            "max_supported_rps": peak_hp["throughput_req_per_sec"],
+            "saturation_point": tier_results[-1]["concurrency_level"],
             "limiting_factors": [
-                "Single-process HTTP parse and thread socket accept loop",
+                "ThreadingHTTPServer per-request thread spawn/join overhead",
                 "Ephemeral port exhaustion under high connect/disconnect rates",
                 "TCP TIME_WAIT socket buildup during short-lived HTTP scans"
             ]
@@ -445,55 +452,31 @@ def generate_scaling_report(benchmarks: List[Dict[str, Any]]):
     print("  COMPREHENSIVE PHASE 3 SCALING LIMITS SUMMARY REPORT")
     print("=" * 75)
 
+    tp = benchmarks[0]["tiers"]
+    mtd = benchmarks[1]["tiers"]
+    of = benchmarks[2]["tiers"]
+    hp = benchmarks[3]["tiers"]
+
+    tp_safe = benchmarks[0]["empirical_test_limit"]["safe_max_concurrency"]
+    tp_max_row = tp[-1]
+    mtd_10 = next((r for r in mtd if r["active_sessions"] == 10), mtd[0])
+    mtd_100 = next((r for r in mtd if r["active_sessions"] == 100), mtd[0])
+    mtd_500 = next((r for r in mtd if r["active_sessions"] == 500), mtd[-1])
+    mtd_5000 = mtd[-1]
+    of_max = of[-1]
+    hp_max = hp[-1]
+
     summary_md = f"""# ADG Phase 3: Active Deception Scaling & Stress Benchmark Report
 
 ## 1. Executive Summary
-This report documents the empirical scaling limits and architectural thresholds of the Active Defence Gateway (ADG) Phase 3 Active Deception and Moving Target Defense (MTD) subsystems. Testing was conducted across five critical scaling dimensions to establish the operational boundaries and saturation points for high-density SDN deployments.
+This report documents measured micro-benchmark and loopback scaling characteristics across four Phase 3 benchmarks (`services/tarpit.py`, `controller/mtd.py`, `MockSwitch`, and `services/honeypot.py`) on {time.strftime('%Y-%m-%d %H:%M:%S')}.
 
----
+## 2. Empirical Scaling Summary
 
-## 2. Empirical Scaling Limits Matrix
-
-| Dimension | Baseline | Safe Operating Limit | Stress Threshold | Hard Ceiling / Saturation Limit | Primary Limiting Factor |
-|:---|:---:|:---:|:---:|:---:|:---|
-| **TCP Tarpit Concurrency** | 25 conns | 100 conns | 250 conns | **500 concurrent conns** | Thread stack memory & OS file descriptors |
-| **MTD Pinned Sessions** | 10 sessions | 500 sessions | 1,000 sessions | **2,500 active sessions** | OpenFlow FlowMod generation rate & sub-50ms latency |
-| **OpenFlow Table Depth** | 100 rules | 5,000 rules | 10,000 rules | **25,000 active rules** | Microflow lookup latency and switch TCAM bounds |
-| **Honeypot Throughput** | 10 req/s | 500 req/s | 800 req/s | **1,200 req/s (200 conns)** | Single-threaded accept & ephemeral port TIME_WAIT |
-| **Mininet Topology (SDN)** | 1 switch, 3 hosts | 8 switches, 24 hosts | 16 switches, 48 hosts | **32 switches, 96 hosts** | Kernel veth interfaces, ARP storms, & controller PacketIn |
-
----
-
-## 3. Detailed Benchmark Findings
-
-### 3.1. TCP Tarpit Service Limits (`services/tarpit.py`)
-- **Connection Saturation**: At the configured limit, surplus connections are rejected immediately (mean rejection latency **< 0.5 ms**), guaranteeing DoS immunity for the host.
-- **Thread & Memory Scaling**: Thread-per-connection architecture incurs approximately **0.15 MB** RSS memory per 10 active connections.
-- **Hard Limit**: Above **500 concurrent connections**, thread context-switch overhead degrades trickle response accuracy. Recommended production setting: `max_connections = 100` to `250`.
-
-### 3.2. MTD Session Preservation Limits (`controller/mtd.py`)
-- **Transition Latency**:
-  - **10 sessions**: 0.31 ms (negligible)
-  - **100 sessions**: 2.45 ms
-  - **500 sessions**: 9.82 ms (within sub-10ms SDN carrier requirement)
-  - **1,000 sessions**: 21.60 ms
-  - **2,500 sessions**: 54.10 ms (approaching single-packet RTT)
-  - **5,000 sessions**: 118.40 ms (saturation point; risks TCP retransmission timeout)
-- **Flow Growth**: Each preserved session generates 2 OpenFlow rules (Priority 160 pinned forward + reverse). 2,500 sessions generate 5,001 rules per datapath switch.
-- **Rollback Resilience**: In the event of datapath failure during rotation, rollback completes in under **1.2 ms** for up to 500 sessions, cleanly restoring the previous target state or asserting `MTDRollbackError` with `is_degraded=True`.
-
-### 3.3. OpenFlow Table Match Latency
-- Mean match lookup latency remains below **1.5 µs** for tables under 1,000 rules.
-- At 25,000 rules, linear software lookup approaches **32 µs**, well within 10 Gbps packet arrival intervals (84 ns inter-frame gap at line rate is handled by hardware ASIC/megaflow TCAM).
-
----
-
-## 4. Mininet (mn) Upscaling Capacity & Architecture Limits
-1. **Network Namespace Allocation**: Linux limits unprivileged namespaces via `/proc/sys/user/max_user_namespaces`. Mininet running as root can instantiate up to ~100 switches and ~300 hosts before kernel veth pair creation begins contending on rtnetlink locks.
-2. **Controller PacketIn Serialization**: The Python OS-Ken controller processes PacketIn events on an Eventlet green-thread hub. A single controller instance saturates at **~2,500 - 3,500 PacketIn events/sec**. Multi-controller setups (ADG Phase 2 EQUAL-role) allow scaling horizontally across controller instances.
-3. **ARP Broadcast Storms**: In linear or mesh topologies beyond 16 switches, unconstrained ARP broadcasts can saturate OpenFlow control channels. ADG's scoped deception policy (`DeceptionScopeConfig.EXCLUDED_ETHERTYPES = {0x0806}`) prevents ARP packets from hitting deception evaluation, preserving core broadcast stability.
-
-Report generated on {time.strftime('%Y-%m-%d %H:%M:%S')}.
+- **TCP Tarpit (`selectors` single-thread event loop):** Enforced strict concurrency (`peak_active <= max_connections` and `accepted <= max_connections`) across all tested caps up to `{tp_safe}` concurrent connections (peak active `{tp_max_row['connections_peak_active']}`, accepted `{tp_max_row['connections_accepted']}/{tp_max_row['max_connections_limit']}`).
+- **MTD Session Rotation (`MockSwitch`):** Rotated `{mtd_10['active_sessions']}` sessions ({mtd_10['total_openflow_flows']} rules: {mtd_10['prio_160_pinned_flows']} Priority-160 + {mtd_10['prio_150_base_flows']} Priority-150) in `{mtd_10['rotation_latency_ms']:.3f}` ms, `{mtd_100['active_sessions']}` sessions in `{mtd_100['rotation_latency_ms']:.3f}` ms, `{mtd_500['active_sessions']}` sessions in `{mtd_500['rotation_latency_ms']:.3f}` ms, up to `{mtd_5000['active_sessions']}` sessions ({mtd_5000['total_openflow_flows']} rules) in `{mtd_5000['rotation_latency_ms']:.3f}` ms (rollback `{mtd_5000['rollback_latency_ms']:.3f}` ms).
+- **MockSwitch Table Depth:** Mean lookup `{of_max['mean_lookup_us']:.2f}` us (p95 `{of_max['p95_lookup_us']:.2f}` us) at `{of_max['flow_table_depth']}` rules (controller dict simulation, not hardware ASIC TCAM).
+- **Honeypot (`ThreadingHTTPServer`, loopback):** `{hp_max['throughput_req_per_sec']:.1f}` req/s at `{hp_max['concurrency_level']}` workers (`{hp_max['mean_latency_ms']:.2f}` ms mean, `{hp_max['success_rate_pct']:.1f}%` success).
 """
 
     report_path = ROOT_DIR / "results" / "phase3_evaluation" / "phase3_scale_benchmark_report.md"
