@@ -11,11 +11,12 @@ pub const W_CONNECTION_FAILURE_RISK: f64 = 0.25;
 #[allow(dead_code)]
 pub const W_GRAPH_CENTRALITY_RISK: f64 = 0.15;
 
-// Calibrated noisy-OR sensitivity parameters per anomaly vector
-const ALPHA_DEST: f64 = 0.80;
-const ALPHA_PORT: f64 = 0.84;
-const ALPHA_FAIL: f64 = 0.78;
-const ALPHA_CENT: f64 = 0.45;
+// Asymmetric noisy-OR sensitivity parameters per anomaly vector (decoupled from the 0.80 action threshold)
+const ALPHA_DEST: f64 = 0.85;
+const ALPHA_PORT: f64 = 0.88;
+const ALPHA_FAIL: f64 = 0.82;
+const ALPHA_CENT: f64 = 0.40;
+/// Outgoing weighted-degree normalization reference (bytes over FLOW_WINDOW_SECS).
 const CENT_NORM_BYTES: f64 = 12_000.0;
 const MIN_DEST_FANOUT: u32 = 2;
 const MIN_PORT_SCAN_PORTS: u32 = 5;

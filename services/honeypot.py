@@ -31,6 +31,9 @@ class HoneypotRequest:
 
 
 class HoneypotHandler(BaseHTTPRequestHandler):
+    def version_string(self):
+        return self.server.server_banner
+
     def log_message(self, format, *args):
         logger.info("[HONEYPOT HTTP] %s - - [%s] %s", self.address_string(), self.log_date_time_string(), format % args)
 
@@ -65,7 +68,6 @@ class HoneypotHandler(BaseHTTPRequestHandler):
 
     def _send_deceptive_response(self, include_body: bool = True):
         self.send_response(200)
-        self.send_header("Server", self.server.server_banner)
         self.send_header("Content-Type", "text/html; charset=UTF-8")
         body_content = b"<html><body><h1>Internal Production Portal</h1><p>Authorized access only.</p></body></html>"
         self.send_header("Content-Length", str(len(body_content)))

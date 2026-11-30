@@ -28,7 +28,7 @@ mod trust;
 mod network_intelligence;
 mod permissions;
 
-use profiler::HostProfiler;
+use profiler::{FragAllowlist, HostProfiler};
 use trust::TrustTracker;
 
 fn get_ktime_ns() -> u64 {
@@ -276,9 +276,10 @@ async fn main() -> anyhow::Result<()> {
         }));
     }
 
-    // Track previous snapshots and asymmetric EWMA trust memory per host
+    // Track previous snapshots, fragment allow-list CIDRs, and asymmetric EWMA trust memory per host
     let mut prev_snapshots: collections::HashMap<Ipv4Addr, HostStats> = collections::HashMap::new();
     let mut trust_tracker = TrustTracker::new();
+    let frag_allowlist = FragAllowlist::from_env();
     let map_high_watermark: usize = ((adg_xdp_common::MAX_ENTRIES as usize) * 8) / 10;
     const IDLE_EVICT_NS: u64 = 60_000_000_000; // 60 s idle before pruning under map pressure
 
@@ -347,8 +348,13 @@ async fn main() -> anyhow::Result<()> {
                         let prev = prev_snapshots.get(ip).unwrap_or(&zero_stats);
                         let delta = compute_delta(stats, prev);
 
-                        // Create HostProfile from windowed delta
-                        let profile = HostProfiler::build((*ip).into(), &delta, current_time);
+                        // Create HostProfile from windowed delta (applying tunnel/MTU frag allow-list if configured)
+                        let profile = HostProfiler::build_with_allowlist(
+                            (*ip).into(),
+                            &delta,
+                            current_time,
+                            Some(&frag_allowlist),
+                        );
                         // Compute sample-guarded continuous trust score with asymmetric EWMA memory
                         let trust = trust_tracker.update(*ip, &profile);
                         

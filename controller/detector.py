@@ -53,7 +53,28 @@ class TrustChangeDetector:
         self.both_degraded = False
         self.rule_quota_drops = 0
         self.host_quota_drops = 0
+        # src_ip -> (expires_monotonic_s, Action, findings_tuple) populated by MirrorInspector IDS
+        self.ids_overrides = {}
         self.monitor_thread = hub.spawn(self._monitor)
+
+    SEVERE_IDS_SIGNATURES = frozenset({"TCP_XMAS_SCAN", "TCP_NULL_SCAN", "TCP_SYN_FIN", "PAYLOAD_SIG"})
+
+    def record_ids_alert(self, ip, findings, ttl_s=60.0):
+        """Record an inline MirrorInspector finding; severe signatures escalate policy to DROP."""
+        if not ip or not findings:
+            return False
+        severe = [f for f in findings if f in self.SEVERE_IDS_SIGNATURES]
+        if not severe:
+            return False
+        now = self.clock()
+        if len(self.ids_overrides) >= self.MAX_KNOWN_HOSTS and ip not in self.ids_overrides:
+            # Prune expired entries first, then bound size against flood memory bloat
+            self.ids_overrides = {k: v for k, v in self.ids_overrides.items() if v[0] > now}
+            if len(self.ids_overrides) >= self.MAX_KNOWN_HOSTS:
+                return False
+        self.ids_overrides[ip] = (now + ttl_s, Action.DROP, tuple(findings))
+        self.register_host(ip)
+        return True
 
     def register_host(self, ip):
         """Register an IP to be monitored by the background thread (bounded against spoof floods)."""
@@ -114,6 +135,13 @@ class TrustChangeDetector:
                     for s in self.SIGNALS}
         self._log_quality(ip, resolved)
         action = c.policy_engine.decide_resolved(resolved["trust"], resolved["risk"])
+        ov = self.ids_overrides.get(ip)
+        if ov is not None:
+            if now < ov[0]:
+                if action != Action.DROP:
+                    action = ov[1]
+            else:
+                del self.ids_overrides[ip]
         return Assessment(resolved["trust"], resolved["risk"], action)
 
     def decide(self, ip):

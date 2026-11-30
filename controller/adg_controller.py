@@ -26,6 +26,61 @@ from utils import get_logger, debug_packet
 
 logger = get_logger("ADG")
 
+_MAX_STATE_ENTRIES = 4096
+
+
+def _set_bounded_lru(mapping: dict, key, value, max_entries: int = _MAX_STATE_ENTRIES) -> None:
+    """Insert or refresh `key` in an insertion-ordered dict, evicting LRU if full."""
+    if key in mapping:
+        mapping.pop(key)
+    elif len(mapping) >= max_entries:
+        mapping.pop(next(iter(mapping)))
+    mapping[key] = value
+
+
+def _evict_oldest_half(mapping: dict) -> None:
+    """Drop the oldest half of `mapping` entries instead of wiping all keys."""
+    evict_n = len(mapping) // 2
+    for old_key in list(mapping.keys())[:evict_n]:
+        mapping.pop(old_key, None)
+
+
+def _prune_bypass_window(timestamps, now: float, window_s: float = 1.0) -> list:
+    """Return timestamps strictly within the active sliding window."""
+    cutoff = now - window_s
+    return [ts for ts in timestamps if ts > cutoff]
+
+
+def _allow_bypass_packetout(
+    host_windows: dict,
+    global_window: list,
+    src_ip: str,
+    host_pps: int,
+    global_pps: int,
+    max_hosts: int = _MAX_STATE_ENTRIES,
+) -> bool:
+    """Enforce bounded per-source and aggregate sliding-window rate limits on out-of-scope PacketOut."""
+    if host_pps <= 0 or global_pps <= 0:
+        return False
+
+    now = time.monotonic()
+    host_key = src_ip or ""
+    host_win = _prune_bypass_window(host_windows.get(host_key, ()), now)
+    if len(host_win) >= host_pps:
+        if host_key in host_windows:
+            _set_bounded_lru(host_windows, host_key, host_win, max_hosts)
+        return False
+
+    global_win = _prune_bypass_window(global_window, now)
+    global_window[:] = global_win
+    if len(global_window) >= global_pps:
+        return False
+
+    host_win.append(now)
+    _set_bounded_lru(host_windows, host_key, host_win, max_hosts)
+    global_window.append(now)
+    return True
+
 
 class MirrorInspector:
     """Rate-limited inline IDS consumer for sampled MIRROR Packet-In copies.
@@ -43,8 +98,10 @@ class MirrorInspector:
         self.inspected_count = 0
         self.rate_skipped = 0
         self.alerts = {}  # src_ip -> int
+        self.last_src_ip = None
 
     def inspect(self, raw_data: bytes):
+        self.last_src_ip = None
         now = time.monotonic()
         if (now - self._window_start) >= 1.0:
             self._window_start = now
@@ -78,6 +135,7 @@ class MirrorInspector:
                     findings.append("PAYLOAD_SIG")
                     break
             if findings:
+                self.last_src_ip = ip_pkt.src
                 self.alerts[ip_pkt.src] = self.alerts.get(ip_pkt.src, 0) + 1
                 logger.warning("[MIRROR IDS ALERT] src=%s dst=%s findings=%s",
                                ip_pkt.src, ip_pkt.dst, ",".join(findings))
@@ -107,8 +165,25 @@ class ADGController(app_manager.OSKenApp):
         self.telemetry.check()
         self.pkt_seen = {}
         self.mirror_copies = 0
+        self.packet_in_received = 0
+        self.packet_in_dedup_dropped = 0
+        self.packet_in_processed = 0
+        self.inst_enabled = os.environ.get("ADG_EXPERIMENT_INSTRUMENTATION") == "1"
+        self._inst_path = f"/tmp/instrumentation_{self.controller_id}.log"
         self.mirror_inspector = MirrorInspector()
         self.ip_to_mac = {}
+        try:
+            self.bypass_packetout_pps = max(0, int(os.environ.get("ADG_BYPASS_PACKETOUT_PPS", "10")))
+        except ValueError:
+            self.bypass_packetout_pps = 10
+        global_cap_default = max(100, self.bypass_packetout_pps)
+        try:
+            self.bypass_global_pps = max(0, int(os.environ.get("ADG_BYPASS_GLOBAL_PPS", str(global_cap_default))))
+        except ValueError:
+            self.bypass_global_pps = global_cap_default
+        self.bypass_windows = {}
+        self.bypass_global_window = []
+        self.bypass_rate_dropped = 0
         self.deception_manager = DeceptionManager()
         self.mtd_manager = MTDManager()
         self._start_ipc_server()
@@ -311,6 +386,15 @@ class ADGController(app_manager.OSKenApp):
         actions_arp = [parser.OFPActionOutput(ofproto.OFPP_FLOOD)]
         self.flow_installer.install_default_flow(datapath, match_arp, actions_arp, priority=10)
 
+    def _log_inst(self, event_name: str):
+        if not self.inst_enabled:
+            return
+        try:
+            with open(self._inst_path, "a") as f:
+                f.write(f"{time.monotonic_ns()},{self.controller_id},{event_name}\n")
+        except OSError:
+            pass
+
     # pyrefly: ignore [missing-attribute]
     @set_ev_cls(ofp_event.EventOFPPacketIn, MAIN_DISPATCHER)
     def packet_in_handler(self, ev):
@@ -327,10 +411,22 @@ class ADGController(app_manager.OSKenApp):
         # (where it would suppress a genuine table-miss PacketIn for the same flow).
         if msg.cookie == ADG_IP_POLICY_COOKIE:
             self.mirror_copies += 1
-            self.mirror_inspector.inspect(msg.data)
+            findings = self.mirror_inspector.inspect(msg.data)
+            if findings and self.mirror_inspector.last_src_ip and hasattr(self.detector, "record_ids_alert"):
+                self.detector.record_ids_alert(self.mirror_inspector.last_src_ip, findings)
             self.logger.debug("CONTROLLER=%s MIRROR_COPY Switch=%s IN=%s LEN=%s",
                               self.controller_id, dpid, msg.match.get("in_port"), len(msg.data))
             return
+
+        self._log_inst("PACKET_IN")
+        self.packet_in_received += 1
+        if os.environ.get("ADG_PACKETIN_SUMMARY") == "1" and (
+            self.packet_in_received == 1 or self.packet_in_received % 250 == 0
+        ):
+            self.logger.info(
+                "CONTROLLER=%s PACKETIN_COUNTS received=%d dedup_dropped=%d processed=%d",
+                self.controller_id, self.packet_in_received, self.packet_in_dedup_dropped, self.packet_in_processed
+            )
 
         self.mac_to_port.setdefault(dpid, {})
 
@@ -359,11 +455,20 @@ class ADGController(app_manager.OSKenApp):
             l3_dst = ip_pkt.dst if ip_pkt else None
             proto = ip_pkt.proto if ip_pkt else None
             pkt_key = (dpid, in_port, src, dst, eth.ethertype, l3_src, l3_dst, proto, dst_port)
-            if pkt_key in self.pkt_seen and (now - self.pkt_seen[pkt_key]) < 1.0:
+            is_dup = pkt_key in self.pkt_seen and (now - self.pkt_seen[pkt_key]) < 1.0
+            self._log_inst("T1a_AFTER_DEDUP_LOOKUP")
+            if is_dup:
+                self.packet_in_dedup_dropped += 1
                 return
-            if len(self.pkt_seen) >= 4096:
+            if len(self.pkt_seen) >= _MAX_STATE_ENTRIES:
                 self.pkt_seen = {k: ts for k, ts in self.pkt_seen.items() if (now - ts) < 2.0}
-            self.pkt_seen[pkt_key] = now
+                if len(self.pkt_seen) >= _MAX_STATE_ENTRIES:
+                    _evict_oldest_half(self.pkt_seen)
+            _set_bounded_lru(self.pkt_seen, pkt_key, now)
+            self._log_inst("T1b_AFTER_DEDUP_UPDATE")
+
+        self.packet_in_processed += 1
+        out_of_scope_bypass = False
 
         self.logger.info(
             "CONTROLLER=%s PACKET_IN Switch=%s SRC=%s DST=%s IN=%s",
@@ -375,7 +480,7 @@ class ADGController(app_manager.OSKenApp):
         )
 
         # Learn source MAC
-        self.mac_to_port[dpid][src] = in_port
+        _set_bounded_lru(self.mac_to_port[dpid], src, in_port)
 
         # Determine output port
         if dst in self.mac_to_port[dpid]:
@@ -388,7 +493,7 @@ class ADGController(app_manager.OSKenApp):
             src_ip = ip_pkt.src  # type: ignore
             dst_ip = ip_pkt.dst  # type: ignore
 
-            self.ip_to_mac[src_ip] = src
+            _set_bounded_lru(self.ip_to_mac, src_ip, src)
 
             # Register with detector for background monitoring
             self.detector.register_host(src_ip)
@@ -396,6 +501,7 @@ class ADGController(app_manager.OSKenApp):
             # Same decision function as the background reconciler (trust AND risk, with holds)
             assessment = self.detector.assess(src_ip)
             trust, risk, decision = assessment.trust.value, assessment.risk.value, assessment.action
+            self._log_inst("T1c_AFTER_POLICY")
             priority = IP_POLICY_PRIORITY.get(decision, 1)
 
             logger.info("[POLICY]")
@@ -442,6 +548,7 @@ class ADGController(app_manager.OSKenApp):
                     datapath.send_msg(out)
                     return
                 else:
+                    out_of_scope_bypass = True
                     logger.debug("Client %s in REDIRECT tier but packet to %s:%s is outside deception scope",
                                  src_ip, dst_ip, dst_port)
         else:
@@ -455,10 +562,25 @@ class ADGController(app_manager.OSKenApp):
                 self.detector.enforce(datapath, src_ip, decision)
         if decision == Action.DROP:
             return
+        if out_of_scope_bypass:
+            host_pps = getattr(self, "bypass_packetout_pps", 10)
+            global_pps = getattr(self, "bypass_global_pps", max(100, host_pps))
+            if not _allow_bypass_packetout(
+                self.bypass_windows,
+                self.bypass_global_window,
+                src_ip,
+                host_pps,
+                global_pps,
+            ):
+                self.bypass_rate_dropped += 1
+                logger.debug("Rate-limited out-of-scope REDIRECT PacketOut for %s:%s", src_ip, dst_port)
+                return
 
         # ALLOW path (or forwarding for first PacketIn of MIRROR)
         if decision == Action.ALLOW and out_port != ofproto.OFPP_FLOOD:
+            self._log_inst("T1d_BEFORE_FLOWMOD")
             self.flow_installer.install_policy_flow(datapath, match, Action.ALLOW, msg.buffer_id, out_port=out_port)
+            self._log_inst("FLOW_MOD_SEND")
 
         # Send current packet out
         actions = [parser.OFPActionOutput(out_port)]

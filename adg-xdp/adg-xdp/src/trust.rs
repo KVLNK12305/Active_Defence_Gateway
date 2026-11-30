@@ -2,13 +2,15 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use crate::profiler::{ActivityLevel, FragBehavior, HostProfile, SynBehavior};
 
-// ===== Penalty Constants =====
+// ===== Penalty Constants (Legacy Discrete Reference) =====
 #[cfg_attr(not(test), allow(dead_code))]
 const MODERATE_SYN_PENALTY: i32 = 20;
 #[cfg_attr(not(test), allow(dead_code))]
 const AGGRESSIVE_SYN_PENALTY: i32 = 50;
 #[cfg_attr(not(test), allow(dead_code))]
-const FRAGMENTATION_PENALTY: i32 = 85;
+const MODERATE_FRAG_PENALTY: i32 = 45;
+#[cfg_attr(not(test), allow(dead_code))]
+const SEVERE_FRAG_PENALTY: i32 = 85;
 
 // Asymmetric EWMA recovery rates per 2-second poll cycle.
 const RECOVERY_ALPHA_HIGH_ACTIVE: f64 = 0.35;
@@ -80,8 +82,12 @@ impl TrustEngine {
         // Security Signals - Fragmentation
         match profile.frag_behavior {
             FragBehavior::Normal => {}
-            FragBehavior::Anomalous => {
-                frag_contribution = -FRAGMENTATION_PENALTY;
+            FragBehavior::Moderate => {
+                frag_contribution = -MODERATE_FRAG_PENALTY;
+                trust += frag_contribution;
+            }
+            FragBehavior::Severe => {
+                frag_contribution = -SEVERE_FRAG_PENALTY;
                 trust += frag_contribution;
             }
         }
@@ -96,8 +102,9 @@ impl TrustEngine {
     }
 
     /// Computes a continuous 0..=100 trust score directly from sample-guarded SYN and
-    /// fragmentation ratios so intermediate Normal (70-89), Suspicious (40-69), and
-    /// Untrusted (0-39) bands reflect attack severity smoothly.
+    /// fragmentation ratios without a hard jump at the 0.05 threshold, and enforces a
+    /// graduated response ladder for fragmentation (<=0.05 Normal, (0.05..0.20] Inspect,
+    /// >0.20 Drop).
     pub fn compute_continuous(profile: &HostProfile) -> TrustScore {
         let mut trust: i32 = 100;
         let syn_contribution: i32 = match profile.syn_behavior {
@@ -105,7 +112,7 @@ impl TrustEngine {
             SynBehavior::Moderate => {
                 let r = profile.syn_ratio().clamp(0.05, 0.20);
                 let frac = (r - 0.05) / 0.15;
-                -(15.0 + 14.0 * frac).round() as i32 // -15..-29 -> Trust 71..85 (Normal band)
+                -(30.0 * frac).round() as i32 // 0..-30 -> Trust 70..100 (smooth at 0.05)
             }
             SynBehavior::Aggressive => {
                 let r = profile.syn_ratio().clamp(0.20, 0.80);
@@ -116,10 +123,15 @@ impl TrustEngine {
 
         let frag_contribution: i32 = match profile.frag_behavior {
             FragBehavior::Normal => 0,
-            FragBehavior::Anomalous => {
-                let r = profile.frag_ratio().clamp(0.05, 0.50);
-                let frac = ((r - 0.05) / 0.45).clamp(0.0, 1.0);
-                -(65.0 + 30.0 * frac).round() as i32 // -65..-95 -> Trust 5..35 (Untrusted band)
+            FragBehavior::Moderate => {
+                let r = profile.frag_ratio().clamp(0.05, 0.20);
+                let frac = ((r - 0.05) / 0.15).clamp(0.0, 1.0);
+                -(60.0 * frac).round() as i32 // 0..-60 -> Trust 40..100 (no DROP cliff at 0.051)
+            }
+            FragBehavior::Severe => {
+                let r = profile.frag_ratio().clamp(0.20, 0.50);
+                let frac = ((r - 0.20) / 0.30).clamp(0.0, 1.0);
+                -(61.0 + 34.0 * frac).round() as i32 // -61..-95 -> Trust 5..39 (Untrusted DROP)
             }
         };
 
@@ -229,9 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn test_anomalous_fragmentation_deduction() {
+    fn test_severe_fragmentation_deduction() {
         let mut profile = create_profile(SynBehavior::Normal);
-        profile.frag_behavior = FragBehavior::Anomalous;
+        profile.frag_behavior = FragBehavior::Severe;
         let score = TrustEngine::compute(&profile);
         assert_eq!(score.score, 15);
         assert_eq!(score.frag_contribution, -85);
@@ -241,12 +253,39 @@ mod tests {
     #[test]
     fn test_combined_aggressive_syn_and_frag_clamped_to_zero() {
         let mut profile = create_profile(SynBehavior::Aggressive);
-        profile.frag_behavior = FragBehavior::Anomalous;
+        profile.frag_behavior = FragBehavior::Severe;
         let score = TrustEngine::compute(&profile);
         assert_eq!(score.score, 0);
         assert_eq!(score.syn_contribution, -50);
         assert_eq!(score.frag_contribution, -85);
         assert_eq!(score.level(), TrustLevel::Untrusted);
+    }
+
+    #[test]
+    fn test_graduated_fragmentation_has_no_cliff_at_005() {
+        // 5.1% fragmentation -> smooth gentle drop (NOT an instant -65 DROP blackhole!)
+        let mut mild = create_profile(SynBehavior::Normal);
+        mild.packets = 1000;
+        mild.frag = 51;
+        mild.frag_behavior = FragBehavior::Moderate;
+        let s_mild = TrustEngine::compute_continuous(&mild);
+        assert!(s_mild.score >= 95, "5.1% frag must not blackhole host (got {})", s_mild.score);
+
+        // 15% fragmentation -> Suspicious / inspect band (40..69) before DROP
+        let mut mid = create_profile(SynBehavior::Normal);
+        mid.packets = 100;
+        mid.frag = 15;
+        mid.frag_behavior = FragBehavior::Moderate;
+        let s_mid = TrustEngine::compute_continuous(&mid);
+        assert!(s_mid.score >= 40 && s_mid.score <= 69, "15% frag score={}", s_mid.score);
+
+        // 45% fragmentation -> Severe DROP (<40)
+        let mut heavy = create_profile(SynBehavior::Normal);
+        heavy.packets = 100;
+        heavy.frag = 45;
+        heavy.frag_behavior = FragBehavior::Severe;
+        let s_heavy = TrustEngine::compute_continuous(&heavy);
+        assert!(s_heavy.score < 40, "45% frag score={}", s_heavy.score);
     }
 
     #[test]

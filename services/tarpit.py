@@ -102,7 +102,7 @@ class TarpitServer:
         self._server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._server_sock.bind((self.host, self.port))
-        self._server_sock.listen(512)
+        self._server_sock.listen(max(512, min(self.max_connections * 2, 4096)))
         self._server_sock.setblocking(False)
         self._selector.register(self._server_sock, selectors.EVENT_READ, data="ACCEPT")
 

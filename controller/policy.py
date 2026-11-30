@@ -26,12 +26,28 @@ class PolicyConfig:
     RISK_MIRROR = 80
 
 
+def validate_redirect_min(value: int) -> int:
+    """Validates ADG_REDIRECT_MIN within the suspicion band [40, 69]."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"ADG_REDIRECT_MIN must be an integer, got {value!r}")
+    if not (PolicyConfig.MIRROR <= value <= DeceptionConfig.REDIRECT_MAX):
+        raise ValueError(
+            f"ADG_REDIRECT_MIN must be within [{PolicyConfig.MIRROR}, {DeceptionConfig.REDIRECT_MAX}], got {value}"
+        )
+    return value
+
+
 class DeceptionConfig:
     """Phase 3 Active Deception configuration."""
     ENABLED = os.environ.get("ADG_DECEPTION_ENABLED", "0") == "1"
     # Suspicious trust range that triggers redirection to honeypot/tarpit
-    REDIRECT_MIN = int(os.environ.get("ADG_REDIRECT_MIN", "40"))
     REDIRECT_MAX = int(os.environ.get("ADG_REDIRECT_MAX", "69"))
+    _raw_redirect_min = int(os.environ.get("ADG_REDIRECT_MIN", "40"))
+    if isinstance(_raw_redirect_min, bool) or not (PolicyConfig.MIRROR <= _raw_redirect_min <= REDIRECT_MAX):
+        raise ValueError(
+            f"ADG_REDIRECT_MIN must be within [{PolicyConfig.MIRROR}, {REDIRECT_MAX}], got {_raw_redirect_min}"
+        )
+    REDIRECT_MIN = _raw_redirect_min
     # Protected service target (initial experiment scope: h2 -> h1:80 -> hp:8888)
     PROTECTED_IP = os.environ.get("ADG_PROTECTED_IP", "10.0.0.1")
     PROTECTED_PORT = int(os.environ.get("ADG_PROTECTED_PORT", "80"))
@@ -99,11 +115,15 @@ class DegradedConfig:
 
 
 class PolicyEngine:
-    def __init__(self, deception_enabled: bool = None):
+    def __init__(self, deception_enabled: bool = None, redirect_min: int = None):
         if deception_enabled is None:
             self.deception_enabled = DeceptionConfig.ENABLED
         else:
             self.deception_enabled = deception_enabled
+        if redirect_min is None:
+            self.redirect_min = validate_redirect_min(DeceptionConfig.REDIRECT_MIN)
+        else:
+            self.redirect_min = validate_redirect_min(redirect_min)
 
     def evaluate(self, trust: int, risk: int = 0) -> Action:
         """Precedence: trust decides first; risk may only escalate it.
@@ -142,10 +162,15 @@ class PolicyEngine:
         if trust >= PolicyConfig.ALLOW:
             return Action.ALLOW
         elif trust >= PolicyConfig.LOG:
-            # For 70 <= trust < 90, log internally but ALLOW
+            # For 70 <= trust < 90, log internally and permit traffic
             return Action.ALLOW
         elif trust >= PolicyConfig.MIRROR:
-            if self.deception_enabled and DeceptionConfig.REDIRECT_MIN <= trust <= DeceptionConfig.REDIRECT_MAX:
+            # Explicit handling across 40 <= trust <= 69 for both modes:
+            # - Deception disabled -> always MIRROR across [40, 69]
+            # - Deception enabled  -> REDIRECT within [redirect_min, 69], MIRROR below redirect_min
+            if not self.deception_enabled:
+                return Action.MIRROR
+            if self.redirect_min <= trust <= DeceptionConfig.REDIRECT_MAX:
                 return Action.REDIRECT
             return Action.MIRROR
         else:
