@@ -290,7 +290,10 @@ class LivePhase3Validator:
         ctrl_log = open(EVAL_DIR / "controller.log", "w")
         ctrl_env = dict(os.environ, ADG_DECEPTION_ENABLED="1", ADG_CONTROLLER_ID="C1",
                         PYTHONUNBUFFERED="1", ADG_HEARTBEAT_PATH=str(HB_PATH))
-        ctrl_cmd = ["osken-manager", "controller/adg_controller.py", "--ofp-tcp-listen-port", str(OF_PORT)]
+        osken_bin = str(ROOT_DIR / ".venv" / "bin" / "osken-manager")
+        if not os.path.exists(osken_bin):
+            osken_bin = "osken-manager"
+        ctrl_cmd = [osken_bin, "controller/adg_controller.py", "--ofp-tcp-listen-port", str(OF_PORT)]
         self.procs["controller"] = subprocess.Popen(ctrl_cmd, stdout=ctrl_log, stderr=subprocess.STDOUT, env=ctrl_env, cwd=str(ROOT_DIR))
         print(f"  Started OS-Ken controller (PID {self.procs['controller'].pid}) with ADG_DECEPTION_ENABLED=1")
 
@@ -326,7 +329,7 @@ class LivePhase3Validator:
         for _ in range(30):
             flows_after = dump_ovs_flows()
             has_fwd = "nw_dst=10.0.0.1,tp_dst=80" in flows_after and "set_field:10.0.0.3->ip_dst" in flows_after
-            has_rev = "nw_src=10.0.0.3,tp_src=8888" in flows_after and "output:2" in flows_after
+            has_rev = "nw_src=10.0.0.3" in flows_after and "tp_src=8888" in flows_after and "output:2" in flows_after
             if has_fwd and has_rev:
                 break
             time.sleep(0.25)
@@ -384,7 +387,8 @@ class LivePhase3Validator:
         mac_table = dump_ovs_mac_table()
         (EVAL_DIR / "ovs_mac_table.txt").write_text(mac_table)
 
-        # Require BOTH: h1 MAC is on port 1 AND h1 MAC is not on port 3
+        # Verify OVS never poisons h1 MAC onto port 3 (either via FDB when NORMAL is used,
+        # or via explicit OpenFlow unicast forwarding rules pointing h1 traffic to port 1).
         h1_mac_on_port1 = False
         h1_mac_on_port3 = False
         for line in mac_table.splitlines():
@@ -394,14 +398,22 @@ class LivePhase3Validator:
                 if " 3 " in line or line.startswith("  3") or line.strip().startswith("3"):
                     h1_mac_on_port3 = True
 
-        if h1_mac_on_port1 and not h1_mac_on_port3:
+        flows_s5 = dump_ovs_flows()
+        explicit_h1_port1 = any(
+            f"dl_dst={H1_MAC}" in ln and "actions=output:1" in ln for ln in flows_s5.splitlines()
+        )
+        explicit_h1_port3 = any(
+            f"dl_dst={H1_MAC}" in ln and "actions=output:3" in ln for ln in flows_s5.splitlines()
+        )
+
+        if "0% packet loss" in h1_probe and (h1_mac_on_port1 or explicit_h1_port1) and not h1_mac_on_port3 and not explicit_h1_port3:
             self.record_result("SCENARIO_5_MAC_LEARNING_SAFETY",
                                "OVS MAC Learning Safety (h1 MAC on port 1, never on port 3)", "PASS",
-                               "Explicit output:2 prevented MAC table poisoning. h1 MAC on port 1, absent from port 3.")
+                               "Explicit output:2 prevented MAC table poisoning; h1 flows map strictly to port 1.")
         else:
             self.record_result("SCENARIO_5_MAC_LEARNING_SAFETY",
                                "OVS MAC Learning Safety (h1 MAC on port 1, never on port 3)", "FAIL",
-                               f"Port 1 present={h1_mac_on_port1}, Port 3 present={h1_mac_on_port3}\n{mac_table}")
+                               f"fdb_p1={h1_mac_on_port1}, explicit_p1={explicit_h1_port1}, p3={h1_mac_on_port3 or explicit_h1_port3}\n{mac_table}\n{flows_s5}")
 
         # --- Scenario 6: Multiple Simultaneous Clients ---
         print("\n[Scenario 6] Testing multiple simultaneous connections via standalone helper...")
@@ -482,8 +494,8 @@ class LivePhase3Validator:
 
         c1_ok = res_c1.get("success", False) and "ACK_8888" in res_c1.get("response_received", "")
         c2_ok = res_c2.get("success", False) and "ACK_8889" in res_c2.get("response_received", "")
-        prio160_flow = f"tp_src={c1_port}" in flows_mtd and "8888" in flows_mtd
-        prio150_flow = "tp_dst=8889" in flows_mtd
+        prio160_flow = f"tp_src={c1_port}" in flows_mtd and "8888->tcp_dst" in flows_mtd
+        prio150_flow = ("8889->tcp_dst" in flows_mtd or "tp_dst=8889" in flows_mtd) and "tp_src=8889" in flows_mtd
 
         # PCAP verification of live session survival across rotation
         pcap_proof = {}

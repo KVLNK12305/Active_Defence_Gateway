@@ -37,7 +37,13 @@ def start_controllers(num_controllers=3, disable_dedup=False):
         pid_file = f"/tmp/c{i+1}.pid"
         exec_cmd(f"rm -f {log_file} {pid_file}")
         
-        env_vars = f"export ADG_CONTROLLER_ID={cid}; "
+        env_vars = (
+            f"export ADG_CONTROLLER_ID={cid}; "
+            "export ADG_HEARTBEAT_REQUIRED=0; "
+            "export ADG_TRUST_UNAVAILABLE_ACTION=ALLOW; "
+            "export ADG_RISK_UNAVAILABLE_ACTION=ALLOW; "
+            "export ADG_PACKETIN_SUMMARY=1; "
+        )
         if disable_dedup:
             env_vars += "export ADG_DISABLE_DEDUP=1; "
             
@@ -88,16 +94,31 @@ def build_mininet_topology(num_switches=8, num_controllers=3):
             
     return net, hosts
 
-def get_packetin_count(num_controllers):
-    counts = {}
+def get_packetin_stats(num_controllers):
+    logged = {}
+    received = {}
+    dedup_dropped = {}
     for i in range(num_controllers):
         cid = f"C{i+1}"
         out, _, _ = exec_cmd(f"grep -c 'PACKET_IN' /tmp/c{i+1}.log")
         try:
-            counts[cid] = int(out)
-        except:
-            counts[cid] = 0
-    return counts
+            logged[cid] = int(out)
+        except Exception:
+            logged[cid] = 0
+        out_sum, _, _ = exec_cmd(f"grep 'PACKETIN_COUNTS' /tmp/c{i+1}.log | tail -n 1")
+        r_val, d_val = logged[cid], 0
+        if "received=" in out_sum:
+            try:
+                for tok in out_sum.split():
+                    if tok.startswith("received="):
+                        r_val = int(tok.split("=", 1)[1])
+                    elif tok.startswith("dedup_dropped="):
+                        d_val = int(tok.split("=", 1)[1])
+            except Exception:
+                pass
+        received[cid] = r_val
+        dedup_dropped[cid] = d_val
+    return logged, received, dedup_dropped
 
 def measure_cpu(pids_dict, duration, interval=0.1):
     procs = {}
@@ -149,29 +170,36 @@ def run_trial(config_name, disable_dedup, trial_idx):
     print("Warmup 5 seconds...")
     time.sleep(5)
     
-    pkts_before = get_packetin_count(num_ctl)
-    
+    pkts_before, rx_before, dd_before = get_packetin_stats(num_ctl)
+
     print("Measuring CPU for 30 seconds...")
     cpu_samples = measure_cpu(pids, duration=30, interval=0.1)
-    
-    pkts_after = get_packetin_count(num_ctl)
-    
+
+    pkts_after, rx_after, dd_after = get_packetin_stats(num_ctl)
+
     print("Cooldown 5 seconds...")
     time.sleep(5)
-    
+
     h1.cmd("pkill -9 -f hping3")
     net.stop()
     exec_cmd("mn -c")
     exec_cmd("pkill -9 -f osken-manager")
-    
+
     total_packetins = 0
+    total_rx = 0
+    total_dd = 0
     for cid in pkts_before:
         diff = pkts_after[cid] - pkts_before[cid]
+        rx_diff = max(0, rx_after[cid] - rx_before[cid])
+        dd_diff = max(0, dd_after[cid] - dd_before[cid])
         total_packetins += diff
-        print(f"{cid} processed {diff} PacketIns")
-        
+        total_rx += rx_diff
+        total_dd += dd_diff
+        print(f"{cid} logged={diff} received={rx_diff} dedup_dropped={dd_diff} PacketIns")
+
     rate = total_packetins / 30.0
-    print(f"Total PacketIn rate across all controllers: {rate:.2f} pkt/s")
+    rx_rate = total_rx / 30.0
+    print(f"Total Logged={rate:.2f} pkt/s | Total Received={rx_rate:.2f} pkt/s")
     
     # Calculate stats
     stats = {}
@@ -200,7 +228,10 @@ def run_trial(config_name, disable_dedup, trial_idx):
         "config": config_name,
         "trial": trial_idx,
         "packetins": total_packetins,
+        "rx_packetins": total_rx,
+        "dedup_dropped": total_dd,
         "rate": round(rate, 2),
+        "rx_rate": round(rx_rate, 2),
         "stats": stats,
         "agg_mean": round(aggregate_cpu_mean, 2),
         "per_ctl_mean": round(aggregate_cpu_mean / num_ctl, 2)
@@ -235,12 +266,12 @@ if __name__ == "__main__":
     csv_file = str(ROOT_DIR / "results" / "cpu_benchmark_raw.csv")
     (ROOT_DIR / "results").mkdir(parents=True, exist_ok=True)
     with open(csv_file, 'w') as f:
-        f.write("config,trial,packetins,rate_pkt_s,agg_mean_cpu,per_ctl_mean_cpu,c1_mean,c2_mean,c3_mean\n")
+        f.write("config,trial,packetins,rx_packetins,dedup_dropped,rate_pkt_s,rx_rate_pkt_s,agg_mean_cpu,per_ctl_mean_cpu,c1_mean,c2_mean,c3_mean\n")
         for r in results:
             c1m = r['stats'].get('C1', {}).get('mean', 0.0)
             c2m = r['stats'].get('C2', {}).get('mean', 0.0)
             c3m = r['stats'].get('C3', {}).get('mean', 0.0)
-            f.write(f"{r['config']},{r['trial']},{r['packetins']},{r['rate']},{r['agg_mean']},{r['per_ctl_mean']},{c1m},{c2m},{c3m}\n")
+            f.write(f"{r['config']},{r['trial']},{r['packetins']},{r['rx_packetins']},{r['dedup_dropped']},{r['rate']},{r['rx_rate']},{r['agg_mean']},{r['per_ctl_mean']},{c1m},{c2m},{c3m}\n")
             
     md_file = str(ROOT_DIR / "results" / "cpu_benchmark_summary.md")
     with open(md_file, 'w') as f:

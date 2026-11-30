@@ -128,8 +128,12 @@ def main():
         ctrl_log = base / "controller.log"
         env = {k: v for k, v in os.environ.items() if k not in ("ADG_MOCK_TRUST", "ADG_DISABLE_DEDUP")}
         env["ADG_CONTROLLER_ID"] = "ISO"
+        env["ADG_HEARTBEAT_REQUIRED"] = "0"
+        osken_bin = str(ROOT / ".venv" / "bin" / "osken-manager")
+        if not os.path.exists(osken_bin):
+            osken_bin = "osken-manager"
         lf = open(ctrl_log, "wb")
-        ctrl = subprocess.Popen(["osken-manager", "controller/adg_controller.py", "--ofp-tcp-listen-port", str(OF_PORT)],
+        ctrl = subprocess.Popen([osken_bin, "controller/adg_controller.py", "--ofp-tcp-listen-port", str(OF_PORT)],
                                 stdout=lf, stderr=subprocess.STDOUT, cwd=str(ROOT), env=env)
         t0 = time.time()
         while "Requested EQUAL role" not in ctrl_log.read_text(errors="replace"):

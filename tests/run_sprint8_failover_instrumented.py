@@ -19,7 +19,14 @@ def start_controllers():
     
     env_vars = dict(os.environ)
     env_vars["ADG_EXPERIMENT_INSTRUMENTATION"] = "1"
-    
+    env_vars["ADG_HEARTBEAT_REQUIRED"] = "0"
+    env_vars["ADG_TRUST_UNAVAILABLE_ACTION"] = "ALLOW"
+    env_vars["ADG_RISK_UNAVAILABLE_ACTION"] = "ALLOW"
+
+    osken_bin = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.venv/bin/osken-manager"))
+    if not os.path.exists(osken_bin):
+        osken_bin = "osken-manager"
+
     pids = {}
     for i, port in enumerate([6653, 6654]):
         cid = f"C{i+1}"
@@ -30,7 +37,7 @@ def start_controllers():
         pid_file = f"/tmp/c{i+1}.pid"
         exec_cmd(f"rm -f {log_file} {pid_file} {inst_file}")
         
-        cmd = f"nohup osken-manager controller/adg_controller.py --ofp-tcp-listen-port {port} > {log_file} 2>&1 & echo $! > {pid_file}"
+        cmd = f"nohup {osken_bin} controller/adg_controller.py --ofp-tcp-listen-port {port} > {log_file} 2>&1 & echo $! > {pid_file}"
         subprocess.run(cmd, shell=True, executable='/bin/bash', env=env_vars)
         
     time.sleep(3)
@@ -128,8 +135,8 @@ with open('/tmp/h1_sniff.log', 'w') as f:
     # In a true SDN failover (EQUAL role), flows remain intact.
     
     time.sleep(2)  # Keep traffic running during/after failure
-    
-    ping_proc.terminate()
+
+    ping_proc.send_signal(signal.SIGINT)
     sniff_proc.terminate()
     ping_out, _ = ping_proc.communicate()
     sniff_out, sniff_err = sniff_proc.communicate()

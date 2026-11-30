@@ -243,7 +243,10 @@ def run_trial(cfg, trial, base, validation=False):
         cenv = {k: v for k, v in os.environ.items() if k != "ADG_MOCK_TRUST"}
         cenv["ADG_CONTROLLER_ID"] = "C1"
         cenv.pop("ADG_DISABLE_DEDUP", None)
-        cp = spawn(["osken-manager", "controller/adg_controller.py", "--ofp-tcp-listen-port", str(OF_PORT)], ctrl_log, env=cenv)
+        osken_bin = str(ROOT / ".venv" / "bin" / "osken-manager")
+        if not os.path.exists(osken_bin):
+            osken_bin = "osken-manager"
+        cp = spawn([osken_bin, "controller/adg_controller.py", "--ofp-tcp-listen-port", str(OF_PORT)], ctrl_log, env=cenv)
         ok = wait_for(lambda: file_has(ctrl_log, "Requested EQUAL role"), 60)
         if not ok or cp.poll() is not None:
             raise RuntimeError("controller/switch handshake not observed (see controller.log)")

@@ -82,6 +82,8 @@ def benchmark_tarpit_scaling() -> Dict[str, Any]:
     test_concurrency_tiers = [10, 25, 50, 100, 250, 500, 1000]
     tier_results = []
 
+    soft_nofile, hard_nofile = resource.getrlimit(resource.RLIMIT_NOFILE)
+    print(f"  Process RLIMIT_NOFILE: soft={soft_nofile}, hard={hard_nofile}")
     for max_conn in test_concurrency_tiers:
         # Attempt 1.5x max_connections with idle_timeout > burst duration to test strict cap enforcement
         attempt_conn = int(max_conn * 1.5)
@@ -155,27 +157,37 @@ def benchmark_tarpit_scaling() -> Dict[str, Any]:
 
         avg_rej_lat = sum(rejection_latencies_ms) / len(rejection_latencies_ms) if rejection_latencies_ms else 0.0
 
+        accepted_cnt = metrics["connections_accepted"]
+        server_rej = metrics["connections_rejected_limit"]
+        client_rej_or_err = max(0, attempt_conn - accepted_cnt - server_rej)
+        total_accounted = accepted_cnt + server_rej + client_rej_or_err
+
         res = {
             "max_connections_limit": max_conn,
             "attempted_connections": attempt_conn,
-            "connections_accepted": metrics["connections_accepted"],
+            "connections_accepted": accepted_cnt,
             "connections_peak_active": metrics["connections_peak_active"],
-            "connections_rejected": metrics["connections_rejected_limit"] or rejections,
-            "rejection_rate_pct": round(((metrics["connections_rejected_limit"] or rejections) / attempt_conn) * 100.0, 1),
+            "connections_rejected": server_rej,
+            "client_connect_errors": client_rej_or_err,
+            "total_accounted": total_accounted,
+            "rejection_rate_pct": round(((server_rej + client_rej_or_err) / attempt_conn) * 100.0, 1),
             "avg_rejection_latency_ms": round(avg_rej_lat, 3),
             "memory_delta_mb": round(delta_rss, 2),
             "connection_limit_respected": (
                 metrics["connections_peak_active"] <= max_conn
-                and metrics["connections_accepted"] <= max_conn
+                and accepted_cnt <= max_conn
+                and total_accounted == attempt_conn
             ),
         }
         tier_results.append(res)
-        print(f"  Tier max_conn={max_conn:4d} | Attempted={attempt_conn:4d} | Accepted={res['connections_accepted']:4d} | Peak={res['connections_peak_active']:4d} | "
-              f"Rejected={res['connections_rejected']:4d} ({res['rejection_rate_pct']}%) | Rej Latency={res['avg_rejection_latency_ms']}ms | Limit Respected={res['connection_limit_respected']}")
+        print(f"  Tier max_conn={max_conn:4d} | Attempted={attempt_conn:4d} | Accepted={accepted_cnt:4d} | Peak={res['connections_peak_active']:4d} | "
+              f"ServerRej={server_rej:4d} | ClientErr={client_rej_or_err:3d} | Rej Latency={res['avg_rejection_latency_ms']}ms | Limit Respected={res['connection_limit_respected']}")
 
     safe_max = max((r["max_connections_limit"] for r in tier_results if r["connection_limit_respected"]), default=250)
     return {
         "benchmark": "tarpit_concurrency_scaling",
+        "rlimit_nofile_soft": soft_nofile,
+        "rlimit_nofile_hard": hard_nofile,
         "tiers": tier_results,
         "empirical_test_limit": {
             "safe_max_concurrency": safe_max,
@@ -293,9 +305,9 @@ def benchmark_openflow_pipeline_scaling() -> Dict[str, Any]:
         sw = MockSwitch(1)
         installer = FlowInstaller(SimpleNamespace(info=lambda *a: None, debug=lambda *a: None, warning=lambda *a: None, error=lambda *a: None))
 
-        # Pre-populate table with dummy background rules
+        # Pre-populate table with disjoint background rules (10.100.x.y so 10.0.0.2 never collides at index 1)
         for i in range(depth):
-            m_ip = f"10.{(i // 65536) % 250}.{(i // 256) % 254}.{(i % 254) + 1}"
+            m_ip = f"10.{100 + ((i // 65025) % 150)}.{(i // 255) % 254}.{(i % 254) + 1}"
             match = sw.ofproto_parser.OFPMatch(
                 eth_type=0x0800,
                 ip_proto=6,

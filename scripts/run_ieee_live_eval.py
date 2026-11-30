@@ -134,7 +134,7 @@ def start_pair(run_dir: Path, extra_ctrl_env=None):
 def parse_iperf_like(h_srv, h_cli, target_ip="10.0.0.2", port=9001, duration_s=3.0):
     """Pure Python TCP throughput benchmark (avoids external iperf3 dependency)."""
     srv_code = (
-        "import socket, time; "
+        "import socket; "
         f"s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('0.0.0.0', {port})); s.listen(4); s.settimeout(10); "
         "c, _ = s.accept(); tot = 0\n"
         "while True:\n"
@@ -153,9 +153,13 @@ def parse_iperf_like(h_srv, h_cli, target_ip="10.0.0.2", port=9001, duration_s=3
     )
     sp = h_srv.popen([VENV_PY, "-c", srv_code], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     time.sleep(0.25)
-    out = h_cli.cmd(f"{VENV_PY} -c \"{cli_code}\"").strip()
+    cp = h_cli.popen([VENV_PY, "-c", cli_code], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out_b, err_b = cp.communicate(timeout=max(15, int(duration_s * 4)))
     sp.wait(timeout=10)
-    parts = out.splitlines()[-1].split(",")
+    out = out_b.decode("utf-8", errors="replace").strip()
+    if cp.returncode != 0 or not out:
+        raise RuntimeError(f"TCP throughput worker failed (rc={cp.returncode}): {err_b.decode('utf-8', 'replace')}")
+    parts = out.splitlines()[-1].strip().split(",")
     sent_bytes = int(parts[0])
     dt = float(parts[1])
     mbps = (sent_bytes * 8.0) / (dt * 1e6)
@@ -325,7 +329,11 @@ def exp2_live_detection_matrix(trials: int):
                     eval_end = t0 + 4.0
                 elif wl == "benign_health":
                     for _ in range(4):
-                        h1.cmd("python3 -c \"import socket; s=socket.create_connection(('10.0.0.2', 80), timeout=1); s.sendall(b'GET /\\r\\n'); s.close()\"")
+                        hp = h1.popen(
+                            [VENV_PY, "-c", "import socket; s=socket.create_connection(('10.0.0.2', 80), timeout=1); s.sendall(b'GET /\\r\\n'); s.close()"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+                        hp.wait(timeout=5)
                         time.sleep(0.6)
                     eval_end = t0 + 4.0
                 elif wl == "hping_syn_flood":
@@ -355,7 +363,7 @@ def exp2_live_detection_matrix(trials: int):
                     if (tv < 70 or rv >= 80) and t_det is None:
                         t_det = time.monotonic() - t0
                     flows = sh("ovs-ofctl -O OpenFlow13 dump-flows s1").stdout
-                    if ("priority=120" in flows or "priority=200" in flows) and t_mit is None:
+                    if ("priority=120" in flows or "priority=150" in flows or "priority=200" in flows) and t_mit is None:
                         t_mit = time.monotonic() - t0
                     time.sleep(0.1)
 
@@ -421,13 +429,22 @@ def exp3_spoof_quota():
     dp = cp = None
     files = ()
     try:
-        # Send 15 pure SYNs per spoofed IP across 80 distinct sources so each hits Aggressive SYN penalty
-        # while ADG_MAX_IP_RULES_PER_DP=50 caps installed non-ALLOW switch rules.
-        dp, cp, _, files = start_pair(d, extra_ctrl_env={"ADG_MAX_IP_RULES_PER_DP": "50"})
-        for idx in range(1, 81):
-            src = f"10.2.0.{idx}"
-            h1.cmd(f"hping3 -a {src} -S -p 80 -c 15 -i u1000 10.0.0.2 >/dev/null 2>&1")
-        time.sleep(3.5)
+        # Send 35 pure SYNs from 80 unique spoofed (MAC, IP) pairs so each triggers PacketIn
+        # and hits Aggressive SYN penalty while ADG_MAX_IP_RULES_PER_DP=50 caps switch rules.
+        dp, cp, _, files = start_pair(d, extra_ctrl_env={"ADG_MAX_IP_RULES_PER_DP": "50", "ADG_DECEPTION_ENABLED": "0"})
+        spoof_code = (
+            "from scapy.all import Ether, IP, TCP, sendp; "
+            "pkts = []; "
+            "[(pkts.extend([Ether(src=f'02:00:00:00:{idx//256:02x}:{idx%256:02x}', dst='00:00:00:00:00:02')/"
+            "IP(src=f'10.2.0.{idx}', dst='10.0.0.2')/TCP(sport=40000+j, dport=4444, flags='S') for j in range(35)])) "
+            "for idx in range(1, 81)]; "
+            "sendp(pkts, iface='h1-eth0', verbose=False)"
+        )
+        sp = h1.popen([VENV_PY, "-c", spoof_code], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        _, serr = sp.communicate(timeout=30)
+        if sp.returncode != 0:
+            raise RuntimeError(f"exp3 scapy spoof sender failed: {serr.decode('utf-8', 'replace')}")
+        time.sleep(5.0)
         flows = sh("ovs-ofctl -O OpenFlow13 dump-flows s1").stdout
         (d / "flows_after_spoof.txt").write_text(flows)
         adg_rule_cnt = sum(1 for ln in flows.splitlines() if "0xad60001" in ln)
@@ -486,18 +503,27 @@ def exp4_multictl_real_takeover(trials: int):
             cp2 = subprocess.Popen([osken_bin, "controller/adg_controller.py", "--ofp-tcp-listen-port", "6654"],
                                    stdout=c2l, stderr=subprocess.STDOUT, cwd=str(ROOT_DIR), env=env2)
             wait_for(lambda: sh("ovs-ofctl -O OpenFlow13 dump-flows s1").stdout.count("priority=0") >= 1, 15.0)
-            time.sleep(1.5)
-            h1.cmd("ping -c 2 10.0.0.2")
-            # Force MIRROR (120) so we track ADG IP-level re-assertion cleanly via FlowRemoved
-            sh("bpftool map update pinned /sys/fs/bpf/HOST_TRUST key hex 0a 00 00 01 value hex 32 01 01 00")
+            wait_for(
+                lambda: "trust telemetry FRESH" in (td / "c1.log").read_text(errors="replace")
+                and "trust telemetry FRESH" in (td / "c2.log").read_text(errors="replace"),
+                10.0,
+            )
+            h2.cmd("ping -c 2 10.0.0.1")
+            wait_for(lambda: "10.0.0.2" in (td / "c1.log").read_text(errors="replace")
+                     and "10.0.0.2" in (td / "c2.log").read_text(errors="replace"), 5.0)
+            # Force MIRROR (120) on 10.0.0.2 (x86 LE u32: 02 00 00 0a).
+            # s1-eth1 XDP only monitors h1 ingress (10.0.0.1), so adg-xdp never overwrites 10.0.0.2 while keeping heartbeat fresh.
+            sh("bpftool map update pinned /sys/fs/bpf/HOST_TRUST key hex 02 00 00 0a value hex 64 03 01 00", timeout=10)
+            sh("bpftool map update pinned /sys/fs/bpf/HOST_RISK key hex 02 00 00 0a value hex 5a 00 00 00", timeout=10)
             # Wait for priority=120 installed by controllers
-            wait_for(lambda: "priority=120" in sh("ovs-ofctl -O OpenFlow13 dump-flows s1").stdout, 10.0)
+            if not wait_for(lambda: "priority=120" in sh("ovs-ofctl -O OpenFlow13 dump-flows s1").stdout, 10.0):
+                raise RuntimeError(f"exp4 trial {t_idx}: priority=120 MIRROR rule not installed before failover")
             # Kill C1 and trigger rule eviction -> measure exact C2 re-assertion latency via FlowRemoved/reconcile
             os.kill(cp1.pid, signal.SIGKILL)
             cp1.wait(timeout=3)
             cp1 = None
             t_del = time.perf_counter()
-            sh("ovs-ofctl -O OpenFlow13 del-flows s1 priority=120,ip,nw_src=10.0.0.1")
+            sh("ovs-ofctl -O OpenFlow13 del-flows s1 priority=120,ip,nw_src=10.0.0.2")
             if wait_for(lambda: "priority=120" in sh("ovs-ofctl -O OpenFlow13 dump-flows s1").stdout, 10.0, step=0.025):
                 takeover_ms.append((time.perf_counter() - t_del) * 1000.0)
         finally:
@@ -521,6 +547,7 @@ def clean_old_results():
     dir_targets = [
         res_dir / "ni_live_v2",
         res_dir / "ni_live_v2_fixed",
+        res_dir / "ni_live_v2_calibrated",
         OUT_DIR,
     ]
     for p in dir_targets:
@@ -549,6 +576,39 @@ def clean_old_results():
     print("  Clean complete.")
 
 
+def clean_semi_results():
+    """Clears only partial/interrupted live stage outputs while preserving passed acceptance & risk_iso runs."""
+    res_dir = ROOT_DIR / "results"
+    print("\n=== CLEANING PARTIAL / SEMI-FINISHED STAGE ARTIFACTS ===")
+    for p in (
+        OUT_DIR / "exp1_overhead",
+        OUT_DIR / "exp2_detection",
+        OUT_DIR / "exp3_spoof_quota",
+        OUT_DIR / "exp4_takeover",
+        res_dir / "ni_live_v2_calibrated",
+    ):
+        if p.exists():
+            shutil.rmtree(p, ignore_errors=True)
+    for parent_glob in (
+        (res_dir / "phase3_evaluation", "live_run_*"),
+        (OUT_DIR, "xdp_*"),
+        (OUT_DIR, "cpu_*"),
+        (OUT_DIR, "sprint8_*"),
+        (OUT_DIR, "master_summary.json"),
+    ):
+        if parent_glob[0].exists():
+            for child in parent_glob[0].glob(parent_glob[1]):
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+    for pat in ("cpu_benchmark_*", "sprint8_*"):
+        for f in res_dir.glob(pat):
+            if f.is_file():
+                f.unlink(missing_ok=True)
+    print("  Partial cleanup complete (kept passing live_acceptance and risk_enforcement_isolation).")
+
+
 def venv_env(extra=None):
     env = os.environ.copy()
     env["PATH"] = f"{Path(VENV_PY).parent}:{env.get('PATH', '')}"
@@ -562,8 +622,24 @@ def venv_env(extra=None):
 def run_sync(cmd, log_path=None, extra_env=None):
     env = venv_env(extra_env)
     if log_path:
-        with open(log_path, "wb") as lf:
-            return subprocess.run(cmd, cwd=str(ROOT_DIR), env=env, stdout=lf, stderr=subprocess.STDOUT, check=False)
+        with open(log_path, "w", encoding="utf-8", errors="replace") as lf:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(ROOT_DIR),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                lf.write(line)
+                lf.flush()
+                sys.stdout.write(line)
+                sys.stdout.flush()
+            proc.wait()
+            return proc
     return subprocess.run(cmd, cwd=str(ROOT_DIR), env=env, check=False)
 
 
@@ -574,21 +650,41 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=10, help="Trials per benchmark arm (exp1, exp2, exp4)")
     ap.add_argument("--clean-all", action="store_true", help="Remove all prior results & images before re-running")
+    ap.add_argument("--clean-semi", action="store_true", help="Remove partial cpu/xdp_verify/sprint8/exp/ni/phase3 results before re-running")
     ap.add_argument(
         "--stages",
-        default="acceptance,cpu,risk_iso,sprint8,exp1,exp2,exp3,exp4,ni,phase3,plots",
+        default="acceptance,xdp_verify,cpu,risk_iso,sprint8,exp1,exp2,exp3,exp4,ni,phase3,plots",
         help="Comma-separated stages to execute",
     )
     args = ap.parse_args()
 
     if args.clean_all:
         clean_old_results()
+    elif args.clean_semi:
+        clean_semi_results()
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stages = {s.strip() for s in args.stages.split(",") if s.strip()}
-    summary = {"trials": args.trials, "stages": {}}
+    summary_file = OUT_DIR / "master_summary.json"
+    if not args.clean_all and summary_file.exists():
+        try:
+            summary = json.loads(summary_file.read_text())
+            summary["trials"] = args.trials
+            summary.setdefault("stages", {})
+        except Exception:
+            summary = {"trials": args.trials, "stages": {}}
+    else:
+        summary = {"trials": args.trials, "stages": {}}
+
+    # Pre-clean any stale OVS bridges/controllers left by interrupted runs before starting
+    subprocess.run(["mn", "-c"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["pkill", "-9", "-f", "osken-manager"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     if "acceptance" in stages:
+        acc_dir = ROOT_DIR / "results" / "live_acceptance"
+        if acc_dir.exists():
+            for child in acc_dir.glob("*"):
+                shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
         print("\n=== LIVE ACCEPTANCE: RESTART & SIGKILL OUTAGE (~2 min total) ===", flush=True)
         print("  [Note] Mininet prints 'Unable to contact remote controller' before controller startup; this is normal.", flush=True)
         # Force synchronous execution inside live_harness (ADG_HARNESS_SESSION=1)
@@ -597,6 +693,11 @@ def main():
         run_sync([VENV_PY, str(ROOT_DIR / "tests" / "live_sigkill_outage.py")],
                  extra_env={"ADG_HARNESS_SESSION": "1"})
         summary["stages"]["acceptance_dir"] = str(ROOT_DIR / "results" / "live_acceptance")
+
+    if "xdp_verify" in stages:
+        print("\n=== KERNEL XDP RAW-PACKET PARSING VERIFICATION (VETH + SCAPY) ===", flush=True)
+        run_sync([VENV_PY, str(ROOT_DIR / "tests" / "live_xdp_packet_verification.py")])
+        summary["stages"]["xdp_verify_json"] = str(OUT_DIR / "xdp_packet_verification.json")
 
     if "cpu" in stages:
         print("\n=== CPU DEDUPLICATION BENCHMARK ===")

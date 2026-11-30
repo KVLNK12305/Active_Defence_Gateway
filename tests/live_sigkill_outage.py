@@ -166,7 +166,10 @@ def scenario(run: LiveRun, state):
     cenv = {k: v for k, v in os.environ.items() if k not in ("ADG_MOCK_TRUST", "ADG_DISABLE_DEDUP",
                                                              "ADG_HEARTBEAT_REQUIRED")}
     cenv.update(ADG_CONTROLLER_ID="C1", ADG_HEARTBEAT_PATH=str(hb_path), PYTHONUNBUFFERED="1")
-    run.spawn("controller", ["osken-manager", "controller/adg_controller.py", "--ofp-tcp-listen-port",
+    osken_bin = str(ROOT / ".venv" / "bin" / "osken-manager")
+    if not os.path.exists(osken_bin):
+        osken_bin = "osken-manager"
+    run.spawn("controller", [osken_bin, "controller/adg_controller.py", "--ofp-tcp-listen-port",
                              str(OF_PORT)], ctrl_log, env=cenv, cwd=str(ROOT))
     if not wait_for(lambda: "Requested EQUAL role" in ctrl_log.read_text(errors="replace"), 60):
         raise RuntimeError("controller/switch handshake not observed")
