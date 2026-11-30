@@ -1,23 +1,23 @@
 {
-  "timestamp": "2026-11-29T10:26:35Z",
+  "timestamp": "2026-11-30T03:18:43Z",
   "evaluation_duration_sec": 1.76,
   "resource_utilization": {
-    "cpu_user_seconds": 0.036,
-    "cpu_system_seconds": 0.023,
-    "memory_max_rss_mb": 41.74
+    "cpu_user_seconds": 0.049,
+    "cpu_system_seconds": 0.02,
+    "memory_max_rss_mb": 41.78
   },
   "redirection": {
     "total_packets": 1000,
     "successful_redirections": 1000,
     "success_rate_pct": 100.0,
-    "flow_install_latency_ms": 0.273,
+    "flow_install_latency_ms": 0.373,
     "packet_match_latency_us": {
-      "min": 0.62,
-      "mean": 0.78,
-      "median": 0.77,
-      "p95": 0.87,
-      "p99": 0.92,
-      "max": 2.38
+      "min": 0.85,
+      "mean": 1.0,
+      "median": 0.98,
+      "p95": 1.11,
+      "p99": 1.2,
+      "max": 7.13
     }
   },
   "tarpit": {
@@ -37,12 +37,12 @@
     "success_rate_pct": 100.0,
     "captured_requests_count": 100,
     "http_response_latency_ms": {
-      "min": 0.26,
-      "mean": 0.4,
-      "median": 0.39,
-      "p95": 0.49,
-      "p99": 0.89,
-      "max": 0.89
+      "min": 0.4,
+      "mean": 0.47,
+      "median": 0.46,
+      "p95": 0.6,
+      "p99": 0.87,
+      "max": 0.87
     }
   },
   "mtd": {
@@ -50,17 +50,17 @@
     "sessions_preserved_across_rotations": 5,
     "preservation_rate_pct": 100.0,
     "rotation_transition_latency_ms": {
-      "min": 0.097,
-      "mean": 0.363,
-      "median": 0.116,
-      "p95": 1.169,
-      "max": 1.169
+      "min": 0.133,
+      "mean": 0.498,
+      "median": 0.202,
+      "p95": 1.614,
+      "max": 1.614
     }
   },
   "legitimate_isolation": {
-    "baseline_lookup_us": 0.093,
-    "active_deception_lookup_us": 0.084,
-    "overhead_delta_us": -0.009,
+    "baseline_lookup_us": 0.109,
+    "active_deception_lookup_us": 0.113,
+    "overhead_delta_us": 0.004,
     "h1_traffic_isolated": true,
     "mac_table_intact": true
   }

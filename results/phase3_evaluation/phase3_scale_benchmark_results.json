@@ -1,6 +1,8 @@
 [
   {
     "benchmark": "tarpit_concurrency_scaling",
+    "rlimit_nofile_soft": 524288,
+    "rlimit_nofile_hard": 524288,
     "tiers": [
       {
         "max_connections_limit": 10,
@@ -8,9 +10,11 @@
         "connections_accepted": 10,
         "connections_peak_active": 10,
         "connections_rejected": 5,
+        "client_connect_errors": 0,
+        "total_accounted": 15,
         "rejection_rate_pct": 33.3,
         "avg_rejection_latency_ms": 0.0,
-        "memory_delta_mb": 0.25,
+        "memory_delta_mb": 0.5,
         "connection_limit_respected": true
       },
       {
@@ -19,9 +23,11 @@
         "connections_accepted": 25,
         "connections_peak_active": 25,
         "connections_rejected": 12,
+        "client_connect_errors": 0,
+        "total_accounted": 37,
         "rejection_rate_pct": 32.4,
         "avg_rejection_latency_ms": 0.0,
-        "memory_delta_mb": 0.38,
+        "memory_delta_mb": 0.12,
         "connection_limit_respected": true
       },
       {
@@ -30,9 +36,11 @@
         "connections_accepted": 50,
         "connections_peak_active": 50,
         "connections_rejected": 25,
+        "client_connect_errors": 0,
+        "total_accounted": 75,
         "rejection_rate_pct": 33.3,
         "avg_rejection_latency_ms": 0.0,
-        "memory_delta_mb": 0.12,
+        "memory_delta_mb": 0.25,
         "connection_limit_respected": true
       },
       {
@@ -41,9 +49,11 @@
         "connections_accepted": 100,
         "connections_peak_active": 100,
         "connections_rejected": 50,
+        "client_connect_errors": 0,
+        "total_accounted": 150,
         "rejection_rate_pct": 33.3,
         "avg_rejection_latency_ms": 0.0,
-        "memory_delta_mb": 0.25,
+        "memory_delta_mb": 0.5,
         "connection_limit_respected": true
       },
       {
@@ -52,9 +62,11 @@
         "connections_accepted": 250,
         "connections_peak_active": 250,
         "connections_rejected": 125,
+        "client_connect_errors": 0,
+        "total_accounted": 375,
         "rejection_rate_pct": 33.3,
         "avg_rejection_latency_ms": 0.0,
-        "memory_delta_mb": 1.5,
+        "memory_delta_mb": 2.5,
         "connection_limit_respected": true
       },
       {
@@ -62,10 +74,12 @@
         "attempted_connections": 750,
         "connections_accepted": 500,
         "connections_peak_active": 500,
-        "connections_rejected": 145,
-        "rejection_rate_pct": 19.3,
-        "avg_rejection_latency_ms": 500.786,
-        "memory_delta_mb": 2.75,
+        "connections_rejected": 250,
+        "client_connect_errors": 0,
+        "total_accounted": 750,
+        "rejection_rate_pct": 33.3,
+        "avg_rejection_latency_ms": 0.0,
+        "memory_delta_mb": 0.72,
         "connection_limit_respected": true
       },
       {
@@ -73,10 +87,12 @@
         "attempted_connections": 1500,
         "connections_accepted": 1000,
         "connections_peak_active": 1000,
-        "connections_rejected": 400,
-        "rejection_rate_pct": 26.7,
-        "avg_rejection_latency_ms": 500.864,
-        "memory_delta_mb": 2.59,
+        "connections_rejected": 500,
+        "client_connect_errors": 0,
+        "total_accounted": 1500,
+        "rejection_rate_pct": 33.3,
+        "avg_rejection_latency_ms": 0.0,
+        "memory_delta_mb": 3.12,
         "connection_limit_respected": true
       }
     ],
@@ -98,76 +114,76 @@
         "total_openflow_flows": 40,
         "prio_160_pinned_flows": 20,
         "prio_150_base_flows": 20,
-        "rotation_latency_ms": 2.06,
-        "rollback_latency_ms": 1.963,
-        "flows_per_ms": 19.4
+        "rotation_latency_ms": 2.922,
+        "rollback_latency_ms": 2.786,
+        "flows_per_ms": 13.7
       },
       {
         "active_sessions": 50,
         "total_openflow_flows": 200,
         "prio_160_pinned_flows": 100,
         "prio_150_base_flows": 100,
-        "rotation_latency_ms": 9.62,
-        "rollback_latency_ms": 9.66,
-        "flows_per_ms": 20.8
+        "rotation_latency_ms": 14.18,
+        "rollback_latency_ms": 13.484,
+        "flows_per_ms": 14.1
       },
       {
         "active_sessions": 100,
         "total_openflow_flows": 400,
         "prio_160_pinned_flows": 200,
         "prio_150_base_flows": 200,
-        "rotation_latency_ms": 28.487,
-        "rollback_latency_ms": 21.87,
-        "flows_per_ms": 14.0
+        "rotation_latency_ms": 42.638,
+        "rollback_latency_ms": 26.024,
+        "flows_per_ms": 9.4
       },
       {
         "active_sessions": 250,
         "total_openflow_flows": 1000,
         "prio_160_pinned_flows": 500,
         "prio_150_base_flows": 500,
-        "rotation_latency_ms": 59.831,
-        "rollback_latency_ms": 63.238,
-        "flows_per_ms": 16.7
+        "rotation_latency_ms": 75.686,
+        "rollback_latency_ms": 73.375,
+        "flows_per_ms": 13.2
       },
       {
         "active_sessions": 500,
         "total_openflow_flows": 2000,
         "prio_160_pinned_flows": 1000,
         "prio_150_base_flows": 1000,
-        "rotation_latency_ms": 146.174,
-        "rollback_latency_ms": 231.173,
-        "flows_per_ms": 13.7
+        "rotation_latency_ms": 167.719,
+        "rollback_latency_ms": 166.13,
+        "flows_per_ms": 11.9
       },
       {
         "active_sessions": 1000,
         "total_openflow_flows": 4000,
         "prio_160_pinned_flows": 2000,
         "prio_150_base_flows": 2000,
-        "rotation_latency_ms": 317.791,
-        "rollback_latency_ms": 348.898,
-        "flows_per_ms": 12.6
+        "rotation_latency_ms": 351.469,
+        "rollback_latency_ms": 405.632,
+        "flows_per_ms": 11.4
       },
       {
         "active_sessions": 2500,
         "total_openflow_flows": 10000,
         "prio_160_pinned_flows": 5000,
         "prio_150_base_flows": 5000,
-        "rotation_latency_ms": 1073.94,
-        "rollback_latency_ms": 1231.599,
-        "flows_per_ms": 9.3
+        "rotation_latency_ms": 1290.857,
+        "rollback_latency_ms": 1592.297,
+        "flows_per_ms": 7.7
       },
       {
         "active_sessions": 5000,
         "total_openflow_flows": 20000,
         "prio_160_pinned_flows": 10000,
         "prio_150_base_flows": 10000,
-        "rotation_latency_ms": 3313.509,
-        "rollback_latency_ms": 5547.651,
-        "flows_per_ms": 6.0
+        "rotation_latency_ms": 4172.469,
+        "rollback_latency_ms": 5986.113,
+        "flows_per_ms": 4.8
       }
     ],
     "empirical_test_limit": {
-      "sub_10ms_threshold": 50,
+      "sub_10ms_threshold": 10,
       "sub_50ms_threshold": 100,
       "saturation_point": 5000,
       "limiting_factors": [
@@ -183,51 +199,51 @@
     "tiers": [
       {
         "flow_table_depth": 101,
-        "mean_lookup_us": 0.6,
-        "median_lookup_us": 0.59,
-        "p95_lookup_us": 0.67,
-        "p99_lookup_us": 0.72,
-        "max_lookup_us": 2.75
+        "mean_lookup_us": 17.36,
+        "median_lookup_us": 17.32,
+        "p95_lookup_us": 17.79,
+        "p99_lookup_us": 18.56,
+        "max_lookup_us": 22.75
       },
       {
         "flow_table_depth": 501,
-        "mean_lookup_us": 0.61,
-        "median_lookup_us": 0.59,
-        "p95_lookup_us": 0.66,
-        "p99_lookup_us": 0.8,
-        "max_lookup_us": 3.52
+        "mean_lookup_us": 88.06,
+        "median_lookup_us": 87.53,
+        "p95_lookup_us": 91.34,
+        "p99_lookup_us": 94.68,
+        "max_lookup_us": 116.89
       },
       {
         "flow_table_depth": 1001,
-        "mean_lookup_us": 0.59,
-        "median_lookup_us": 0.58,
-        "p95_lookup_us": 0.63,
-        "p99_lookup_us": 0.71,
-        "max_lookup_us": 3.62
+        "mean_lookup_us": 180.91,
+        "median_lookup_us": 181.05,
+        "p95_lookup_us": 186.75,
+        "p99_lookup_us": 190.7,
+        "max_lookup_us": 259.12
       },
       {
         "flow_table_depth": 5001,
-        "mean_lookup_us": 0.67,
-        "median_lookup_us": 0.64,
-        "p95_lookup_us": 0.74,
-        "p99_lookup_us": 1.22,
-        "max_lookup_us": 5.36
+        "mean_lookup_us": 963.51,
+        "median_lookup_us": 958.63,
+        "p95_lookup_us": 995.41,
+        "p99_lookup_us": 1017.54,
+        "max_lookup_us": 1185.53
       },
       {
         "flow_table_depth": 10001,
-        "mean_lookup_us": 1.18,
-        "median_lookup_us": 1.14,
-        "p95_lookup_us": 1.27,
-        "p99_lookup_us": 1.73,
-        "max_lookup_us": 7.17
+        "mean_lookup_us": 2105.89,
+        "median_lookup_us": 2071.63,
+        "p95_lookup_us": 2326.93,
+        "p99_lookup_us": 2541.32,
+        "max_lookup_us": 3691.82
       },
       {
         "flow_table_depth": 25001,
-        "mean_lookup_us": 0.51,
-        "median_lookup_us": 0.43,
-        "p95_lookup_us": 0.82,
-        "p99_lookup_us": 1.04,
-        "max_lookup_us": 6.55
+        "mean_lookup_us": 5532.14,
+        "median_lookup_us": 5514.98,
+        "p95_lookup_us": 5755.71,
+        "p99_lookup_us": 6023.76,
+        "max_lookup_us": 6270.73
       }
     ],
     "empirical_test_limit": {
@@ -248,60 +264,60 @@
         "concurrency_level": 1,
         "total_requests": 5,
         "success_rate_pct": 100.0,
-        "throughput_req_per_sec": 1507.7,
-        "mean_latency_ms": 0.55,
-        "p95_latency_ms": 0.84,
-        "p99_latency_ms": 0.84
+        "throughput_req_per_sec": 1253.0,
+        "mean_latency_ms": 0.67,
+        "p95_latency_ms": 1.06,
+        "p99_latency_ms": 1.06
       },
       {
         "concurrency_level": 10,
         "total_requests": 50,
         "success_rate_pct": 100.0,
-        "throughput_req_per_sec": 2622.6,
-        "mean_latency_ms": 3.06,
-        "p95_latency_ms": 3.69,
-        "p99_latency_ms": 4.36
+        "throughput_req_per_sec": 1883.3,
+        "mean_latency_ms": 4.47,
+        "p95_latency_ms": 5.85,
+        "p99_latency_ms": 6.14
       },
       {
         "concurrency_level": 25,
         "total_requests": 125,
         "success_rate_pct": 100.0,
-        "throughput_req_per_sec": 2525.1,
-        "mean_latency_ms": 7.89,
-        "p95_latency_ms": 9.66,
-        "p99_latency_ms": 9.96
+        "throughput_req_per_sec": 1948.5,
+        "mean_latency_ms": 10.32,
+        "p95_latency_ms": 12.42,
+        "p99_latency_ms": 12.92
       },
       {
         "concurrency_level": 50,
         "total_requests": 250,
         "success_rate_pct": 100.0,
-        "throughput_req_per_sec": 2381.7,
-        "mean_latency_ms": 16.29,
-        "p95_latency_ms": 19.37,
-        "p99_latency_ms": 20.85
+        "throughput_req_per_sec": 1952.9,
+        "mean_latency_ms": 21.11,
+        "p95_latency_ms": 25.42,
+        "p99_latency_ms": 25.83
       },
       {
         "concurrency_level": 100,
         "total_requests": 500,
         "success_rate_pct": 100.0,
-        "throughput_req_per_sec": 2357.9,
-        "mean_latency_ms": 19.08,
-        "p95_latency_ms": 29.51,
-        "p99_latency_ms": 33.06
+        "throughput_req_per_sec": 1837.1,
+        "mean_latency_ms": 24.75,
+        "p95_latency_ms": 34.31,
+        "p99_latency_ms": 37.75
       },
       {
         "concurrency_level": 200,
         "total_requests": 1000,
         "success_rate_pct": 100.0,
-        "throughput_req_per_sec": 2607.6,
-        "mean_latency_ms": 18.08,
-        "p95_latency_ms": 22.37,
-        "p99_latency_ms": 23.85
+        "throughput_req_per_sec": 1924.0,
+        "mean_latency_ms": 24.56,
+        "p95_latency_ms": 27.89,
+        "p99_latency_ms": 29.4
       }
     ],
     "empirical_test_limit": {
-      "optimal_throughput_concurrency": 10,
-      "max_supported_rps": 2622.6,
+      "optimal_throughput_concurrency": 50,
+      "max_supported_rps": 1952.9,
       "saturation_point": 200,
       "limiting_factors": [
         "ThreadingHTTPServer per-request thread spawn/join overhead",

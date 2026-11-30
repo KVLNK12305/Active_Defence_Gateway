@@ -1,0 +1,14 @@
+{
+  "takeover_reassertion_ms": {
+    "n": 10,
+    "mean": 22.221,
+    "sd": 2.882,
+    "ci95": [
+      20.434,
+      24.007
+    ],
+    "min": 18.634,
+    "max": 27.793
+  },
+  "note": "Controllers co-located on shared Linux bpffs kernel"
+}

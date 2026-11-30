@@ -1,0 +1,284 @@
+{
+  "benign_bulk_F": {
+    "trials": 10,
+    "flagged_count": 0,
+    "flag_rate_pct": 0.0,
+    "min_trust": {
+      "n": 10,
+      "mean": 100,
+      "sd": 0.0,
+      "ci95": [
+        100.0,
+        100.0
+      ],
+      "min": 100,
+      "max": 100
+    },
+    "max_risk": {
+      "n": 10,
+      "mean": 0,
+      "sd": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "min": 0,
+      "max": 0
+    },
+    "time_to_detect_s": {
+      "n": 0,
+      "mean": null,
+      "sd": null,
+      "ci95": null,
+      "min": null,
+      "max": null
+    },
+    "time_to_mitigate_s": {
+      "n": 0,
+      "mean": null,
+      "sd": null,
+      "ci95": null,
+      "min": null,
+      "max": null
+    }
+  },
+  "benign_health": {
+    "trials": 10,
+    "flagged_count": 0,
+    "flag_rate_pct": 0.0,
+    "min_trust": {
+      "n": 10,
+      "mean": 100,
+      "sd": 0.0,
+      "ci95": [
+        100.0,
+        100.0
+      ],
+      "min": 100,
+      "max": 100
+    },
+    "max_risk": {
+      "n": 10,
+      "mean": 1,
+      "sd": 0.0,
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "min": 1,
+      "max": 1
+    },
+    "time_to_detect_s": {
+      "n": 0,
+      "mean": null,
+      "sd": null,
+      "ci95": null,
+      "min": null,
+      "max": null
+    },
+    "time_to_mitigate_s": {
+      "n": 0,
+      "mean": null,
+      "sd": null,
+      "ci95": null,
+      "min": null,
+      "max": null
+    }
+  },
+  "hping_syn_flood": {
+    "trials": 10,
+    "flagged_count": 10,
+    "flag_rate_pct": 100.0,
+    "min_trust": {
+      "n": 10,
+      "mean": 54,
+      "sd": 0.0,
+      "ci95": [
+        54.0,
+        54.0
+      ],
+      "min": 54,
+      "max": 54
+    },
+    "max_risk": {
+      "n": 10,
+      "mean": 88.9,
+      "sd": 0.316,
+      "ci95": [
+        88.704,
+        89.096
+      ],
+      "min": 88,
+      "max": 89
+    },
+    "time_to_detect_s": {
+      "n": 10,
+      "mean": 1.139,
+      "sd": 0.051,
+      "ci95": [
+        1.107,
+        1.17
+      ],
+      "min": 1.062,
+      "max": 1.174
+    },
+    "time_to_mitigate_s": {
+      "n": 10,
+      "mean": 1.392,
+      "sd": 0.011,
+      "ci95": [
+        1.385,
+        1.398
+      ],
+      "min": 1.386,
+      "max": 1.421
+    }
+  },
+  "port_scan_100": {
+    "trials": 10,
+    "flagged_count": 10,
+    "flag_rate_pct": 100.0,
+    "min_trust": {
+      "n": 10,
+      "mean": 40,
+      "sd": 0.0,
+      "ci95": [
+        40.0,
+        40.0
+      ],
+      "min": 40,
+      "max": 40
+    },
+    "max_risk": {
+      "n": 10,
+      "mean": 89,
+      "sd": 0.0,
+      "ci95": [
+        89.0,
+        89.0
+      ],
+      "min": 89,
+      "max": 89
+    },
+    "time_to_detect_s": {
+      "n": 10,
+      "mean": 1.128,
+      "sd": 0.054,
+      "ci95": [
+        1.094,
+        1.161
+      ],
+      "min": 1.064,
+      "max": 1.171
+    },
+    "time_to_mitigate_s": {
+      "n": 10,
+      "mean": 1.389,
+      "sd": 0.002,
+      "ci95": [
+        1.388,
+        1.39
+      ],
+      "min": 1.385,
+      "max": 1.392
+    }
+  },
+  "pulsing_syn_gap": {
+    "trials": 10,
+    "flagged_count": 10,
+    "flag_rate_pct": 100.0,
+    "min_trust": {
+      "n": 10,
+      "mean": 64,
+      "sd": 0.0,
+      "ci95": [
+        64.0,
+        64.0
+      ],
+      "min": 64,
+      "max": 64
+    },
+    "max_risk": {
+      "n": 10,
+      "mean": 84,
+      "sd": 0.0,
+      "ci95": [
+        84.0,
+        84.0
+      ],
+      "min": 84,
+      "max": 84
+    },
+    "time_to_detect_s": {
+      "n": 10,
+      "mean": 4.663,
+      "sd": 0.014,
+      "ci95": [
+        4.655,
+        4.672
+      ],
+      "min": 4.647,
+      "max": 4.682
+    },
+    "time_to_mitigate_s": {
+      "n": 10,
+      "mean": 4.669,
+      "sd": 0.014,
+      "ci95": [
+        4.661,
+        4.678
+      ],
+      "min": 4.653,
+      "max": 4.69
+    }
+  },
+  "frag_flood": {
+    "trials": 10,
+    "flagged_count": 10,
+    "flag_rate_pct": 100.0,
+    "min_trust": {
+      "n": 10,
+      "mean": 5,
+      "sd": 0.0,
+      "ci95": [
+        5.0,
+        5.0
+      ],
+      "min": 5,
+      "max": 5
+    },
+    "max_risk": {
+      "n": 10,
+      "mean": 0,
+      "sd": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "min": 0,
+      "max": 0
+    },
+    "time_to_detect_s": {
+      "n": 10,
+      "mean": 1.113,
+      "sd": 0.058,
+      "ci95": [
+        1.077,
+        1.149
+      ],
+      "min": 1.065,
+      "max": 1.197
+    },
+    "time_to_mitigate_s": {
+      "n": 10,
+      "mean": 1.388,
+      "sd": 0.039,
+      "ci95": [
+        1.364,
+        1.412
+      ],
+      "min": 1.283,
+      "max": 1.433
+    }
+  }
+}

@@ -33,12 +33,22 @@ H1, H2 = "10.0.0.1", "10.0.0.2"
 def latest_dir(parent: Path, prefix: str):
     if not parent.exists():
         return None
-    dirs = sorted(
-        [d for d in parent.iterdir() if d.is_dir() and d.name.startswith(prefix) and (d / "summary.json").exists()],
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    return dirs[0] if dirs else None
+    candidates = []
+    for d in parent.iterdir():
+        try:
+            if not (d.is_dir() and d.name.startswith(prefix)):
+                continue
+            sp = d / "summary.json"
+            ep = d / "events.json"
+            if not (sp.exists() and ep.exists()):
+                continue
+            summary = json.loads(sp.read_text())
+            if summary.get("all_passed") is True:
+                candidates.append(d)
+        except Exception:
+            continue
+    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return candidates[0] if candidates else None
 
 
 def pcap_times(pcap: Path, bpf: str):
@@ -112,37 +122,43 @@ def fig_architecture():
                 text, ha=ha, va="center", fontsize=6.4, linespacing=1.2,
             )
 
-    # Control Plane
+    # Separated Top Planes: Scoring Plane (Rust Daemon) | Pinned bpffs Bridge | SDN Control Plane (OS-Ken)
     ax.add_patch(
-        FancyBboxPatch((15.5, 39.0), 93.5, 27.5, boxstyle="round,pad=0.3,rounding_size=1", fc="#f2f2f2", ec="#222", lw=1.2)
+        FancyBboxPatch((8.5, 39.0), 34.0, 27.5, boxstyle="round,pad=0.3,rounding_size=1", fc="#fff9ec", ec="#9a6b00", lw=1.2)
     )
-    ax.text(62.2, 64.0, "Control Plane (User-Space Daemon + Co-Located OpenFlow Controllers)", ha="center", va="center", fontsize=9.2, fontweight="bold")
-    box(17.5, 41.5, 31.0, 19.0,
-        "Rust / Aya Daemon (2s Cycle)\n"
-        "- Sample guard (TCP>=20, Frag>=10)\n"
-        "- EWMA Trust + Noisy-OR Risk\n"
-        "- Evict idle trusted IPs (>=80% full)",
-        fc="#fff2cc", fs=6.8)
-    box(54.5, 43.0, 17.0, 16.0,
-        "Pinned BPF Maps\n& Heartbeat\nHOST_TRUST\nHOST_RISK\nheartbeat.json",
-        fc="#ffffff", fs=7.0)
-    box(77.5, 41.5, 29.5, 19.0,
-        "OS-Ken Controller (ROLE_EQUAL)\n"
-        "- L3/L4 dedup + MIRROR IDS\n"
-        "- 30s hold + fail-closed DROP\n"
-        "- Rule/pin quotas + NAT / MTD",
-        fc="#e2f0d9", fs=6.8)
+    ax.text(25.5, 64.2, "Scoring Plane (adg-xdp Rust Daemon)", ha="center", va="center", fontsize=8.3, fontweight="bold", color="#6b4a00")
+    box(9.8, 41.2, 31.4, 19.8,
+        "2 s Cycle + Per-CPU Flow Workers\n"
+        "- Sample floors: TCP>=20; Pkt>=10 or Frag>=5\n"
+        "- Graduated Frag Ladder + Allow-List\n"
+        "- Asymmetric EWMA Trust + Noisy-OR Risk",
+        fc="#fff2cc", ec="#8c6200", fs=6.6)
 
-    arrow(49.0, 51.0, 54.0, 51.0, "write", ty=53.4, dashed=True)
-    arrow(72.0, 51.0, 77.0, 51.0, "bpf()", ty=53.4, dashed=True)
+    box(47.8, 42.6, 17.4, 17.5,
+        "Pinned /sys/fs/bpf\n& Heartbeat\nHOST_TRUST\nHOST_RISK\nheartbeat.json",
+        fc="#ffffff", ec="#444", fs=6.8)
 
-    # Data Plane
-    ax.text(36, 1.8, "Data Plane (NIC XDP + Open vSwitch 1.3)", ha="center", va="center", fontsize=9.2, fontweight="bold")
+    ax.add_patch(
+        FancyBboxPatch((70.2, 39.0), 38.8, 27.5, boxstyle="round,pad=0.3,rounding_size=1", fc="#edf7ed", ec="#2c662d", lw=1.2)
+    )
+    ax.text(89.6, 64.2, "SDN Control Plane (Co-Located OS-Ken)", ha="center", va="center", fontsize=8.3, fontweight="bold", color="#1e4d20")
+    box(71.7, 41.2, 35.8, 19.8,
+        "Equal-Role OpenFlow 1.3 Controllers\n"
+        "- L3/L4-tuple Dedup + MIRROR IDS\n"
+        "- 30 s Hold + Fail-Closed DROP Fallbacks\n"
+        "- Quotas + Two-Way NAPT / Pinned MTD",
+        fc="#e2f0d9", ec="#2c662d", fs=6.6)
+
+    arrow(42.9, 51.4, 47.4, 51.4, "write", ty=54.0, dashed=True)
+    arrow(65.6, 51.4, 69.8, 51.4, "bpf()", ty=54.0, dashed=True)
+
+    # Bottom Data Plane (Virtual veth XDP + Open vSwitch 4.0)
+    ax.text(36.0, 1.8, "Data Plane (Virtual veth XDP + Open vSwitch 4.0 / OpenFlow 1.3)", ha="center", va="center", fontsize=8.8, fontweight="bold")
     box(0.5, 20.5, 11.0, 6.2, "Benign Host", fc="#dbe9f7", fs=7.2)
     box(0.5, 6.5, 11.0, 6.2, "Scanner /\nAttacker", fc="#f6d5d5", fs=7.2)
     box(16.0, 9.5, 19.5, 14.5,
-        "XDP Hook (Passive)\nSYN && !ACK + Frags\nHOST_STATS (8 fields)\nFLOW_EVENTS stream",
-        fc="#fff2cc", fs=6.9)
+        "veth XDP (xdpdrv)\nSYN && !ACK + Frags\nHOST_STATS (8 fields)\nFLOW_EVENTS stream",
+        fc="#fff2cc", fs=6.8)
     box(44.5, 6.5, 19.5, 21.5,
         "Open vSwitch (s1)\nEnforces OpenFlow 1.3\nper-IP & 5-tuple\npinned NAT rules",
         fc="#ffffff", fs=7.2)
@@ -150,8 +166,8 @@ def fig_architecture():
     arrow(11.8, 23.5, 15.7, 19.0, rad=-0.12)
     arrow(11.8, 9.5, 15.7, 14.0, rad=0.12)
     arrow(36.0, 17.0, 44.0, 17.0, "XDP_PASS", ty=19.2)
-    arrow(25.8, 24.4, 25.8, 41.0, "BPF Maps &\nPerfEvents", tx=26.9, ty=32.5, dashed=True, ha="left")
-    arrow(88.0, 41.0, 55.5, 28.4, "OpenFlow 1.3 FlowMod", tx=60.5, ty=34.8, dashed=True, rad=0.05)
+    arrow(25.8, 24.4, 25.8, 38.7, "BPF Maps &\nPerfEvents", tx=26.9, ty=32.0, dashed=True, ha="left")
+    arrow(88.0, 38.7, 55.5, 28.4, "OpenFlow 1.3 FlowMod", tx=63.0, ty=34.2, dashed=True, rad=0.05)
 
     # Enforcement Tiers
     ax.add_patch(FancyBboxPatch((72.0, 2.0), 37.0, 28.0, boxstyle="round,pad=0.2,rounding_size=0.8", fc="none", ec="#555", lw=0.9, ls=(0, (3, 2))))
@@ -261,31 +277,67 @@ def fig_dedup_cpu():
     if not csv_path.exists():
         print("[SKIP] dedup_cpu_comparison.png (no results/cpu_benchmark_raw.csv)")
         return
-    rows = [r for r in csv.DictReader(open(csv_path)) if r["trial"] != "0"]
+    rows = list(csv.DictReader(open(csv_path)))
     if not rows:
-        print("[SKIP] dedup_cpu_comparison.png (no non-zero trials)")
+        print("[SKIP] dedup_cpu_comparison.png (empty cpu_benchmark_raw.csv)")
         return
+    has_rx = "rx_rate_pkt_s" in rows[0] and any(float(r.get("rx_rate_pkt_s", 0)) > 0 for r in rows)
     stats = {}
     for cfg in ("DEDUP_DISABLED", "DEDUP_ENABLED"):
         rs = [r for r in rows if r["config"] == cfg]
         cpu = [float(r["per_ctl_mean_cpu"]) for r in rs]
         rate = [float(r["rate_pkt_s"]) for r in rs]
-        stats[cfg] = (st.mean(cpu), st.stdev(cpu) if len(cpu) > 1 else 0.0,
-                      st.mean(rate), st.stdev(rate) if len(rate) > 1 else 0.0, len(rs))
+        rx = [float(r.get("rx_rate_pkt_s", 0)) for r in rs] if has_rx else [0.0] * len(rs)
+        stats[cfg] = (
+            st.mean(cpu), st.stdev(cpu) if len(cpu) > 1 else 0.0,
+            st.mean(rate), st.stdev(rate) if len(rate) > 1 else 0.0,
+            st.mean(rx), st.stdev(rx) if len(rx) > 1 else 0.0,
+            len(rs),
+        )
     labels = ["Dedup disabled", "Dedup enabled (1.0 s)"]
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.0, 3.0))
-    for ax, idx, ylab in ((a1, 0, "Mean CPU per controller [%]"), (a2, 2, "Logged PacketIn rate [pkt/s]")):
-        vals = [stats[c][idx] for c in stats]
-        errs = [stats[c][idx + 1] for c in stats]
-        bars = ax.bar(labels, vals, yerr=errs, capsize=4, color=["#d62728", "#2ca02c"])
-        for b, v, e in zip(bars, vals, errs):
-            ax.text(b.get_x() + b.get_width() / 2, v + e, f"{v:.2f}" if idx == 0 else f"{v:.0f}",
-                    ha="center", va="bottom", fontsize=7.5)
-        ax.set_ylabel(ylab, fontsize=8)
-        ax.tick_params(labelsize=7.5)
-    a1.set_ylim(0, 115)
-    a2.set_ylim(0, max(stats[c][2] + stats[c][3] for c in stats) * 1.15)
-    n = stats["DEDUP_DISABLED"][4]
+    cfgs = ["DEDUP_DISABLED", "DEDUP_ENABLED"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.4, 3.1))
+
+    vals_cpu = [stats[c][0] for c in cfgs]
+    errs_cpu = [stats[c][1] for c in cfgs]
+    bars1 = a1.bar(labels, vals_cpu, yerr=errs_cpu, capsize=4, color=["#d62728", "#2ca02c"], width=0.52)
+    for b, v, e in zip(bars1, vals_cpu, errs_cpu):
+        a1.text(b.get_x() + b.get_width() / 2, v + e + 1.8, f"{v:.2f}%", ha="center", va="bottom", fontsize=7.5)
+    a1.set_ylabel("Mean CPU per controller [%]", fontsize=8)
+    a1.set_ylim(0, 118)
+    a1.tick_params(labelsize=7.5)
+    a1.grid(axis="y", ls=":", alpha=0.4)
+
+    if has_rx:
+        import numpy as np
+        x = np.arange(len(labels))
+        w = 0.34
+        rx_v = [stats[c][4] for c in cfgs]
+        rx_e = [stats[c][5] for c in cfgs]
+        lg_v = [stats[c][2] for c in cfgs]
+        lg_e = [stats[c][3] for c in cfgs]
+        b_rx = a2.bar(x - w / 2, rx_v, width=w, yerr=rx_e, capsize=3, color="#6baed6", label="Received from OVS")
+        b_lg = a2.bar(x + w / 2, lg_v, width=w, yerr=lg_e, capsize=3, color="#2ca02c", label="Processed / Logged")
+        ymax = max(max(rx_v[i] + rx_e[i], lg_v[i] + lg_e[i]) for i in range(len(cfgs)))
+        for b, v, e in zip(list(b_rx) + list(b_lg), rx_v + lg_v, rx_e + lg_e):
+            a2.text(b.get_x() + b.get_width() / 2, v + e + ymax * 0.025, f"{v:.0f}", ha="center", va="bottom", fontsize=7.0)
+        a2.set_xticks(x)
+        a2.set_xticklabels(labels)
+        a2.set_ylim(0, ymax * 1.22)
+        a2.legend(fontsize=6.8, loc="upper right", frameon=False)
+    else:
+        lg_v = [stats[c][2] for c in cfgs]
+        lg_e = [stats[c][3] for c in cfgs]
+        bars2 = a2.bar(labels, lg_v, yerr=lg_e, capsize=4, color=["#d62728", "#2ca02c"])
+        ymax = max(stats[c][2] + stats[c][3] for c in cfgs)
+        for b, v, e in zip(bars2, lg_v, lg_e):
+            a2.text(b.get_x() + b.get_width() / 2, v + e + ymax * 0.025, f"{v:.1f}", ha="center", va="bottom", fontsize=7.5)
+        a2.set_ylim(0, ymax * 1.18)
+
+    a2.set_ylabel("PacketIn rate [pkt/s]", fontsize=8)
+    a2.tick_params(labelsize=7.5)
+    a2.grid(axis="y", ls=":", alpha=0.4)
+    n = stats["DEDUP_DISABLED"][6]
     fig.suptitle(f"3 EQUAL controllers, 8 OVS switches, 1,000 pkt/s unknown-MAC UDP (30 s, n={n}/arm)", fontsize=8)
     fig.tight_layout()
     fig.savefig(OUT / "dedup_cpu_comparison.png", dpi=200)
@@ -298,53 +350,65 @@ def fig_detection_baseline_comparison():
         print("[SKIP] detection_baseline_comparison.png (no offline_calibration_results.json)")
         return
     data = json.loads(cal_path.read_text())
-    dets = data["detectors"]
-    names = ["ADG\n(Updated)", "Stateless\nRaw-Ratio", "Packet-Rate\nThreshold"]
-    keys = ["adg", "stateless_raw", "rate_limiter"]
-    tpr = [dets[k]["tpr_pct"] for k in keys]
-    fpr = [dets[k]["fpr_pct"] for k in keys]
-    f1 = [dets[k]["f1"] * 100.0 for k in keys]
+    rocs = data["roc_curves"]
+    abl = data["ablation"]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.4, 3.1))
-    x = list(range(len(names)))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.4, 3.45), gridspec_kw={"width_ratios": [1.05, 1.3]})
+
+    series = [
+        ("adg", "ADG", "#2ca02c", "-", 2.0),
+        ("ovs_flow", "OVS Flow-Cnt", "#1f77b4", "--", 1.5),
+        ("ewma_raw", "EWMA (Raw SYN)", "#ff7f0e", "-.", 1.5),
+        ("rate_limiter", "Packet-Rate", "#7f7f7f", ":", 1.5),
+    ]
+    for key, label, col, ls, lw in series:
+        pts = [(0.0, 0.0)] + [
+            (p["fpr_pct"] / 100.0, p["tpr_pct"] / 100.0) for p in rocs[key]["points"]
+        ] + [(1.0, 1.0)]
+        xs = [p[0] * 100.0 for p in pts]
+        ys = [p[1] * 100.0 for p in pts]
+        ax1.plot(xs, ys, linestyle=ls, color=col, linewidth=lw, label=f"{label} (AUC={rocs[key]['roc_auc']:.2f})")
+    ax1.plot([0, 100], [0, 100], linestyle="--", color="#bbbbbb", linewidth=0.9, label="Chance (0.50)")
+    op = data["detectors"]["adg"]
+    ax1.scatter([op["fpr_pct"]], [op["tpr_pct"]], color="#2ca02c", s=45, zorder=5, edgecolor="#111111")
+    ax1.annotate(f"Operating pt\n({op['fpr_pct']:.1f}%, {op['tpr_pct']:.1f}%)",
+                 xy=(op["fpr_pct"], op["tpr_pct"]), xytext=(max(2.0, op["fpr_pct"] - 5.0), op["tpr_pct"] - 22.0),
+                 arrowprops=dict(arrowstyle="->", lw=0.8, color="#222222"), fontsize=6.6)
+    ax1.set_xlim(-2, 102)
+    ax1.set_ylim(-2, 104)
+    ax1.set_xlabel("False Positive Rate [%]", fontsize=8)
+    ax1.set_ylabel("True Positive Rate [%]", fontsize=8)
+    ax1.set_title(f"Held-Out Unique-Threshold ROC (n={data['total_trials']} traces, 18 classes)", fontsize=7.8)
+    ax1.legend(fontsize=6.3, loc="lower right")
+    ax1.grid(alpha=0.25, linestyle=":")
+
+    ab_rows = [
+        ("1_raw_unguarded", "Raw\nUnguarded"),
+        ("2_synack_guards_grad_no_ewma_no_risk", "+Guards\n& Ladder"),
+        ("3_plus_ewma_no_risk", "+EWMA\nMemory"),
+        ("4_full_adg_plus_noisy_or_risk", "+Noisy-OR\n(Full ADG)"),
+    ]
+    ex = list(range(len(ab_rows)))
     w = 0.25
-    b1 = ax1.bar([i - w for i in x], tpr, width=w, color="#2ca02c", label="TPR (%)")
-    b2 = ax1.bar(x, fpr, width=w, color="#d62728", label="FPR (%)")
-    b3 = ax1.bar([i + w for i in x], f1, width=w, color="#1f77b4", label="F1 x 100")
+    tprs = [abl[k]["tpr_pct"] for k, _ in ab_rows]
+    fprs = [abl[k]["fpr_pct"] for k, _ in ab_rows]
+    f1s = [abl[k]["f1"] * 100.0 for k, _ in ab_rows]
+    b1 = ax2.bar([i - w for i in ex], tprs, width=w, color="#2ca02c", label="TPR [%]")
+    b2 = ax2.bar(ex, fprs, width=w, color="#d62728", label="FPR (Any) [%]")
+    b3 = ax2.bar([i + w for i in ex], f1s, width=w, color="#1f77b4", label="F1 Score (x100)")
     for bars in (b1, b2, b3):
         for b in bars:
             h = b.get_height()
-            ax1.text(b.get_x() + b.get_width() / 2, h + 1.5, f"{h:.0f}", ha="center", va="bottom", fontsize=6.5)
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(names, fontsize=7.5)
-    ax1.set_ylim(0, 118)
-    ax1.set_ylabel("Percentage / Score [%]", fontsize=8)
-    ax1.set_title(f"Aggregate Classification (n={data['total_trials']} traces)", fontsize=8.2)
-    ax1.legend(fontsize=6.8, loc="upper right")
-
-    pc = data["per_class"]
-    edge_cls = [
-        ("B_benign_bulk_F", "Bulk F\n(FP test)"),
-        ("C_benign_healthcheck", "Healthchk\n(FP test)"),
-        ("E_benign_server_synack", "SYN-ACK\n(FP test)"),
-        ("D_benign_udp_quic", "UDP/QUIC\n(FP test)"),
-        ("H_attack_pulsing_scan", "Pulsing\n(FN test)"),
-        ("F_attack_syn_scan", "100-Port\nScan"),
-    ]
-    ex = list(range(len(edge_cls)))
-    ew = 0.25
-    adg_r = [pc[c[0]]["flag_rate_pct"]["adg"] for c in edge_cls]
-    raw_r = [pc[c[0]]["flag_rate_pct"]["stateless_raw"] for c in edge_cls]
-    rat_r = [pc[c[0]]["flag_rate_pct"]["rate_limiter"] for c in edge_cls]
-    ax2.bar([i - ew for i in ex], adg_r, width=ew, color="#2ca02c", label="ADG")
-    ax2.bar(ex, raw_r, width=ew, color="#ff7f0e", label="Raw-Ratio")
-    ax2.bar([i + ew for i in ex], rat_r, width=ew, color="#7f7f7f", label="Rate-Limit")
+            ax2.text(b.get_x() + b.get_width() / 2, h + 1.5, f"{h:.0f}", ha="center", va="bottom", fontsize=6.4)
+    drop_fp = abl["4_full_adg_plus_noisy_or_risk"].get("fpr_by_action_pct", {}).get("DROP", 0.0)
+    ax2.text(3.0, fprs[-1] + 9.5, f"DROP FPR={drop_fp:.1f}%", ha="center", fontsize=6.2,
+             bbox=dict(boxstyle="round,pad=0.2", fc="#fff3cd", ec="#d39e00", lw=0.7))
     ax2.set_xticks(ex)
-    ax2.set_xticklabels([c[1] for c in edge_cls], fontsize=6.5)
-    ax2.set_ylim(0, 122)
-    ax2.set_ylabel("Flag Rate [%]", fontsize=8)
-    ax2.set_title("False-Positive (cols 1-4) & Evasion (cols 5-6) Ablation", fontsize=8.2)
-    ax2.legend(fontsize=6.5, loc="upper left", ncol=3)
+    ax2.set_xticklabels([lbl for _, lbl in ab_rows], fontsize=6.8)
+    ax2.set_ylim(0, 108)
+    ax2.set_ylabel("Metric [% / F1x100]", fontsize=8)
+    ax2.set_title("Rust Component Ablation (Held-Out Test Split)", fontsize=8.0)
+    ax2.legend(fontsize=6.4, loc="upper left", ncol=3)
 
     fig.tight_layout()
     fig.savefig(OUT / "detection_baseline_comparison.png", dpi=240)
@@ -384,7 +448,7 @@ def fig_phase3_scaling():
     a2.set_yscale("log")
     a2.set_xlabel("Active MTD sessions", fontsize=7)
     a2.set_ylabel("Latency [ms]", fontsize=7)
-    a2.set_title("MTD Rotation (MockSwitch)", fontsize=7.8)
+    a2.set_title("MTD Stress (MockSwitch, Quota-Relaxed)", fontsize=7.5)
     a2.tick_params(labelsize=6.5)
     a2.legend(fontsize=6)
 

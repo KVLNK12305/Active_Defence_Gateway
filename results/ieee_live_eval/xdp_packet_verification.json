@@ -1,0 +1,48 @@
+{
+  "xdp_link_info": "767: adg_vx0@adg_vx1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 xdp qdisc noqueue state UP mode DEFAULT group default qlen 1000\n    link/ether 16:dd:f3:80:7b:22 brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 \n    veth addrgenmode eui64 numtxqueues 16 numrxqueues 16 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 \n    prog/xdp id 91 name adg_xdp tag 9041b00e2a470ab6 jited load_time 1359088337843 created_by_uid 0 btf_id 286",
+  "injected": {
+    "pure_syn": 6,
+    "synack": 6,
+    "ipv4_fragments": 5,
+    "non_ip_malformed": 1
+  },
+  "observed_host_stats": {
+    "src_syn_only": {
+      "packets": 6,
+      "bytes": 240,
+      "tcp": 6,
+      "udp": 0,
+      "icmp": 0,
+      "syn": 6,
+      "frag": 0,
+      "last_seen": 1359801625390
+    },
+    "src_synack": {
+      "packets": 6,
+      "bytes": 240,
+      "tcp": 6,
+      "udp": 0,
+      "icmp": 0,
+      "syn": 0,
+      "frag": 0,
+      "last_seen": 1359802565457
+    },
+    "src_frag": {
+      "packets": 5,
+      "bytes": 2508,
+      "tcp": 0,
+      "udp": 0,
+      "icmp": 5,
+      "syn": 0,
+      "frag": 5,
+      "last_seen": 1359803067656
+    }
+  },
+  "checks": {
+    "pure_syn_counted": true,
+    "synack_not_counted_as_syn": true,
+    "fragments_counted": true,
+    "daemon_alive_after_malformed": true
+  },
+  "all_passed": true
+}

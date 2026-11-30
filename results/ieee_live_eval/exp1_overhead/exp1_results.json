@@ -1,0 +1,88 @@
+{
+  "xdp_attach_mode": "xdpdrv",
+  "baseline_no_xdp": {
+    "tcp_mbps": {
+      "n": 10,
+      "mean": 52478.916,
+      "sd": 3931.0,
+      "ci95": [
+        50042.457,
+        54915.375
+      ],
+      "min": 41926.58,
+      "max": 55563.72
+    },
+    "rtt_ms": {
+      "n": 10,
+      "mean": 0.032,
+      "sd": 0.008,
+      "ci95": [
+        0.027,
+        0.037
+      ],
+      "min": 0.022,
+      "max": 0.043
+    }
+  },
+  "with_adg_xdp": {
+    "tcp_mbps": {
+      "n": 10,
+      "mean": 9692.618,
+      "sd": 230.603,
+      "ci95": [
+        9549.689,
+        9835.547
+      ],
+      "min": 9201.73,
+      "max": 9982.88
+    },
+    "rtt_ms": {
+      "n": 10,
+      "mean": 0.033,
+      "sd": 0.01,
+      "ci95": [
+        0.027,
+        0.038
+      ],
+      "min": 0.016,
+      "max": 0.048
+    },
+    "xdp_daemon_cpu_pct": {
+      "n": 10,
+      "mean": 0.925,
+      "sd": 0.139,
+      "ci95": [
+        0.839,
+        1.011
+      ],
+      "min": 0.879,
+      "max": 1.321
+    }
+  },
+  "ovs_rule_depth": [
+    {
+      "rules_added": 10,
+      "bulk_install_ms": 14.68,
+      "tcp_mbps": 9890.75,
+      "ping_rtt_ms": 0.036
+    },
+    {
+      "rules_added": 100,
+      "bulk_install_ms": 16.95,
+      "tcp_mbps": 9525.38,
+      "ping_rtt_ms": 0.023
+    },
+    {
+      "rules_added": 1000,
+      "bulk_install_ms": 53.41,
+      "tcp_mbps": 10084.7,
+      "ping_rtt_ms": 0.022
+    },
+    {
+      "rules_added": 5000,
+      "bulk_install_ms": 151.77,
+      "tcp_mbps": 9501.28,
+      "ping_rtt_ms": 0.047
+    }
+  ]
+}

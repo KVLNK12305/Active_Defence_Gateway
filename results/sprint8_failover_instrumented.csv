@@ -1,0 +1,6 @@
+run_id,controller_count,switch_count,host_count,primary_controller,traffic_type,traffic_interval,T0_failure_ns,first_post_failure_packet_ns,recovery_latency_ms,ping_rtt_ms,packet_loss_count,total_packets,PacketIn_ns,FlowMod_ns
+1,2,1,2,C1,ICMP,0.01s,2595377378749,2595389810761,12.432012,,0,241,,
+2,2,1,2,C1,ICMP,0.01s,2612213328935,2612226590980,13.262045,,0,240,,
+3,2,1,2,C1,ICMP,0.01s,2628949770003,2628956513224,6.743221,,0,240,,
+4,2,1,2,C1,ICMP,0.01s,2645725721929,2645733698856,7.976927,,0,240,,
+5,2,1,2,C1,ICMP,0.01s,2662572893720,2662573184392,0.290672,,0,241,,
