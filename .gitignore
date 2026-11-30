@@ -54,8 +54,6 @@ os-ken/
 ############################
 
 *.log
-# per-run experiment logs are raw evidence and stay tracked
-!results/**/*.log
 *.pid
 *.mn
 
@@ -118,9 +116,38 @@ Thumbs.db
 *.dll
 *.dylib
 
-# Temporary: uncommitted network-intelligence campaign evidence
+# Ephemeral/bulky per-run artifacts under results/ (keep paper, scripts, figures, and compact summaries)
 /results/ni_validation_20261015T015200/
+/results/ni_live_v2_calibrated/runs/
+/results/live_acceptance/
+/results/risk_enforcement_isolation/
+/results/ieee_live_eval/*
+!/results/ieee_live_eval/master_summary.json
+!/results/ieee_live_eval/xdp_packet_verification.json
+!/results/ieee_live_eval/exp1_overhead/
+/results/ieee_live_eval/exp1_overhead/*
+!/results/ieee_live_eval/exp1_overhead/exp1_results.json
+!/results/ieee_live_eval/exp2_detection/
+/results/ieee_live_eval/exp2_detection/*
+!/results/ieee_live_eval/exp2_detection/exp2_results.json
+!/results/ieee_live_eval/exp3_spoof_quota/
+/results/ieee_live_eval/exp3_spoof_quota/*
+!/results/ieee_live_eval/exp3_spoof_quota/exp3_results.json
+!/results/ieee_live_eval/exp4_takeover/
+/results/ieee_live_eval/exp4_takeover/*
+!/results/ieee_live_eval/exp4_takeover/exp4_results.json
 results/**/live_run_*/
+results/**/*.pcap
+results/**/*.bin
+results/**/heartbeat.json
+results/*.aux
+results/*.bbl
+results/*.blg
+results/*.fdb_latexmk
+results/*.fls
+results/*.out
+results/*.synctex.gz
+results/*.toc
 
 node_modules
 dist
