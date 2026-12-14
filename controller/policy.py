@@ -82,6 +82,20 @@ class DeceptionScopeConfig:
             return False
         return True
 
+    @classmethod
+    def is_protected_target(
+        cls,
+        dst_ip: str,
+        ip_proto: int = None,
+        dst_port: int = None,
+        protected_ip: str = None,
+        protected_port: int = None,
+    ) -> bool:
+        """Returns True iff the packet is TCP targeting the configured protected service."""
+        target_ip = protected_ip if protected_ip is not None else DeceptionConfig.PROTECTED_IP
+        target_port = protected_port if protected_port is not None else DeceptionConfig.PROTECTED_PORT
+        return ip_proto == 6 and dst_ip == target_ip and dst_port == target_port
+
 
 class Quality(Enum):
     VALID = "valid"              # read from fresh telemetry

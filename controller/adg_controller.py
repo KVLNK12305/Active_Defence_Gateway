@@ -468,16 +468,6 @@ class ADGController(app_manager.OSKenApp):
             self._log_inst("T1b_AFTER_DEDUP_UPDATE")
 
         self.packet_in_processed += 1
-        out_of_scope_bypass = False
-
-        self.logger.info(
-            "CONTROLLER=%s PACKET_IN Switch=%s SRC=%s DST=%s IN=%s",
-            self.controller_id,
-            dpid,
-            src,
-            dst,
-            in_port
-        )
 
         # Learn source MAC
         _set_bounded_lru(self.mac_to_port[dpid], src, in_port)
@@ -487,6 +477,16 @@ class ADGController(app_manager.OSKenApp):
             out_port = self.mac_to_port[dpid][dst]
         else:
             out_port = ofproto.OFPP_FLOOD
+
+        def _log_packet_in():
+            self.logger.info(
+                "CONTROLLER=%s PACKET_IN Switch=%s SRC=%s DST=%s IN=%s",
+                self.controller_id,
+                dpid,
+                src,
+                dst,
+                in_port
+            )
 
         src_ip = None
         if ip_pkt:
@@ -504,23 +504,32 @@ class ADGController(app_manager.OSKenApp):
             self._log_inst("T1c_AFTER_POLICY")
             priority = IP_POLICY_PRIORITY.get(decision, 1)
 
-            logger.info("[POLICY]")
-            logger.info(f"Host : {src_ip}")
-            logger.info(f"Trust : {trust}")
-            logger.info(f"Risk : {risk}")
-            logger.info(f"Telemetry : trust={assessment.trust.quality.name} risk={assessment.risk.quality.name}")
-            logger.info(f"Decision : {decision.name}")
-            logger.info(f"Priority : {priority}")
+            def _log_policy():
+                _log_packet_in()
+                logger.info("[POLICY]")
+                logger.info(f"Host : {src_ip}")
+                logger.info(f"Trust : {trust}")
+                logger.info(f"Risk : {risk}")
+                logger.info(f"Telemetry : trust={assessment.trust.quality.name} risk={assessment.risk.quality.name}")
+                logger.info(f"Decision : {decision.name}")
+                logger.info(f"Priority : {priority}")
 
             if decision == Action.REDIRECT:
+                t_info = self.get_deception_target_info(src_ip)
                 in_scope = DeceptionScopeConfig.is_in_scope(
                     src_ip=src_ip,
                     dst_ip=dst_ip,
                     ip_proto=ip_pkt.proto,
                     dst_port=dst_port
+                ) and DeceptionScopeConfig.is_protected_target(
+                    dst_ip=dst_ip,
+                    ip_proto=ip_pkt.proto,
+                    dst_port=dst_port,
+                    protected_ip=t_info.get("protected_ip"),
+                    protected_port=t_info.get("protected_port"),
                 )
                 if in_scope:
-                    t_info = self.get_deception_target_info(src_ip)
+                    _log_policy()
                     logger.info("[DECEPTION REDIRECT] Client %s -> Target %s:%s redirected to Honeypot %s:%s",
                                 src_ip, dst_ip, dst_port, t_info["hp_ip"], t_info["hp_port"])
 
@@ -548,11 +557,26 @@ class ADGController(app_manager.OSKenApp):
                     datapath.send_msg(out)
                     return
                 else:
-                    out_of_scope_bypass = True
+                    host_pps = getattr(self, "bypass_packetout_pps", 10)
+                    global_pps = getattr(self, "bypass_global_pps", max(100, host_pps))
+                    if not _allow_bypass_packetout(
+                        self.bypass_windows,
+                        self.bypass_global_window,
+                        src_ip,
+                        host_pps,
+                        global_pps,
+                    ):
+                        self.bypass_rate_dropped += 1
+                        logger.debug("Rate-limited out-of-scope REDIRECT PacketOut for %s:%s", src_ip, dst_port)
+                        return
+                    _log_policy()
                     logger.debug("Client %s in REDIRECT tier but packet to %s:%s is outside deception scope",
                                  src_ip, dst_ip, dst_port)
+            else:
+                _log_policy()
         else:
             decision = Action.ALLOW
+            _log_packet_in()
 
         match = parser.OFPMatch(in_port=in_port, eth_src=src, eth_dst=dst)
 
@@ -562,19 +586,6 @@ class ADGController(app_manager.OSKenApp):
                 self.detector.enforce(datapath, src_ip, decision)
         if decision == Action.DROP:
             return
-        if out_of_scope_bypass:
-            host_pps = getattr(self, "bypass_packetout_pps", 10)
-            global_pps = getattr(self, "bypass_global_pps", max(100, host_pps))
-            if not _allow_bypass_packetout(
-                self.bypass_windows,
-                self.bypass_global_window,
-                src_ip,
-                host_pps,
-                global_pps,
-            ):
-                self.bypass_rate_dropped += 1
-                logger.debug("Rate-limited out-of-scope REDIRECT PacketOut for %s:%s", src_ip, dst_port)
-                return
 
         # ALLOW path (or forwarding for first PacketIn of MIRROR)
         if decision == Action.ALLOW and out_port != ofproto.OFPP_FLOOD:

@@ -130,6 +130,13 @@ class TestDeceptionPolicy(unittest.TestCase):
 
         # 6. Valid protected target is in scope
         self.assertTrue(DeceptionScopeConfig.is_in_scope("10.0.0.2", "10.0.0.1", ip_proto=6, dst_port=80))
+        self.assertTrue(DeceptionScopeConfig.is_protected_target("10.0.0.1", ip_proto=6, dst_port=80))
+
+        # 7. Non-protected IP, port, or non-TCP protocol fails protected-target matching
+        self.assertFalse(DeceptionScopeConfig.is_protected_target("10.0.0.1", ip_proto=6, dst_port=443))
+        self.assertFalse(DeceptionScopeConfig.is_protected_target("10.0.0.4", ip_proto=6, dst_port=80))
+        self.assertFalse(DeceptionScopeConfig.is_protected_target("10.0.0.1", ip_proto=17, dst_port=80))
+        self.assertFalse(DeceptionScopeConfig.is_protected_target("10.0.0.1", ip_proto=1, dst_port=None))
 
 
 if __name__ == '__main__':

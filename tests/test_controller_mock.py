@@ -657,5 +657,56 @@ class TestADGController(unittest.TestCase):
             self.assertEqual(dp.send_msg.call_count, 6)
             dp.ofproto_parser.OFPActionOutput.assert_called_with(2)
 
+    def test_redirect_non_protected_target_routes_to_rate_limited_bypass(self):
+        """Non-protected TCP ports, non-protected hosts, and UDP must NOT hit honeypot rewrite."""
+        import adg_controller
+        from os_ken.lib.packet import udp
+        self.controller.policy_engine = PolicyEngine(deception_enabled=True)
+        self.controller.bypass_packetout_pps = 3
+        self.controller.bypass_global_pps = 20
+        self.trust_store_mock.read.return_value = Reading(55, LookupStatus.OK)
+        self.risk_store_mock.read.return_value = Reading(0, LookupStatus.OK)
+
+        dp = self._make_shared_datapath()
+        mock_time = MagicMock()
+        mock_time.time.return_value = 1000.0
+        mock_time.monotonic.return_value = 1000.0
+        mock_time.monotonic_ns.return_value = 1000_000_000_000
+
+        def _make_udp_event(dst_ip='10.0.0.1', dst_port=53):
+            ev = MagicMock()
+            ev.msg.datapath = dp
+            ev.msg.match = {"in_port": 1}
+            ev.msg.buffer_id = 0xffffffff
+            ev.msg.cookie = 0
+            pkt = packet.Packet()
+            pkt.add_protocol(ethernet.ethernet(dst='00:00:00:00:00:01', src='00:00:00:00:00:02', ethertype=0x0800))
+            pkt.add_protocol(ipv4.ipv4(src='10.0.0.2', dst=dst_ip, proto=17))
+            pkt.add_protocol(udp.udp(src_port=41000, dst_port=dst_port))
+            pkt.serialize()
+            ev.msg.data = pkt.data
+            return ev
+
+        with patch.object(adg_controller, 'time', mock_time), patch.object(adg_controller.logger, 'info') as policy_info:
+            # 1) TCP to non-protected port 443 on 10.0.0.1
+            self.controller.packet_in_handler(self._make_tcp_packet_event(dp, src_ip='10.0.0.2', dst_ip='10.0.0.1', dst_port=443))
+            # 2) TCP to non-protected host 10.0.0.4:80
+            self.controller.packet_in_handler(self._make_tcp_packet_event(dp, src_ip='10.0.0.2', dst_ip='10.0.0.4', dst_port=80))
+            # 3) UDP to 10.0.0.1:53
+            self.controller.packet_in_handler(_make_udp_event(dst_ip='10.0.0.1', dst_port=53))
+            # 4..6) Further non-protected ports exceed host_pps=3 and must be rate-dropped cleanly
+            for dport in (8000, 8001, 8002):
+                self.controller.packet_in_handler(self._make_tcp_packet_event(dp, src_ip='10.0.0.2', dst_ip='10.0.0.4', dst_port=dport))
+
+        self.flow_installer_mock.install_ip_policy_flow.assert_not_called()
+        dp.ofproto_parser.OFPActionSetField.assert_not_called()
+        self.assertEqual(dp.send_msg.call_count, 3)
+        self.assertEqual(self.controller.bypass_rate_dropped, 3)
+        self.assertEqual(self.controller.packet_in_processed, 6)
+        # Rate-dropped packets must not emit [POLICY] INFO log spam
+        self.assertEqual(self.logger_mock.info.call_count, 3)
+        policy_headers = [c for c in policy_info.call_args_list if c.args and c.args[0] == "[POLICY]"]
+        self.assertEqual(len(policy_headers), 3)
+
 if __name__ == '__main__':
     unittest.main()
