@@ -65,7 +65,7 @@ TS_FORMATS = [
 
 
 # --------------------------------------------------------------------------- replay
-def run_replay(pcaps, monitor, windows_csv):
+def run_replay(pcaps, monitor, windows_csv, sample_n=1, start_ns=None):
     if not REPLAY_BIN.exists():
         sys.exit(f"Missing {REPLAY_BIN}; run: cd adg-xdp && cargo build --release")
     env = dict(os.environ)
@@ -84,7 +84,7 @@ def run_replay(pcaps, monitor, windows_csv):
 
     th = threading.Thread(target=reader, daemon=True)
     th.start()
-    summary = p2r.convert(pcaps, monitor, proc.stdin, windows_csv)
+    summary = p2r.convert(pcaps, monitor, proc.stdin, windows_csv, start_ns=start_ns, sample_n=sample_n, seed=sample_n)
     proc.stdin.close()
     th.join()
     if proc.wait() != 0:
@@ -279,6 +279,9 @@ def main(argv=None):
     ap.add_argument("--pm-fix", action="store_true", help="with --offset-hours: repair 12-hour CSV times")
     ap.add_argument("--include-idle", action="store_true",
                     help="also score windows where the host sent no packets (default: active windows only)")
+    ap.add_argument("--sflow", default="64,256,1024",
+                    help="comma-separated 1-in-N sampling rates for the sFlow baseline "
+                         "(same ADG scorer fed sampled telemetry); empty to skip")
     ap.add_argument("--grace-windows", type=int, default=0,
                     help="exclude N benign windows after each attack episode of the same host "
                          "(EWMA recovery); 0 = strict, report both")
@@ -293,6 +296,14 @@ def main(argv=None):
     conv, results = run_replay(args.pcap, monitor, windows_csv)
     t0 = conv["t0_ns"]
     print(f"      {conv}", file=sys.stderr)
+    sflow_rates = [int(x) for x in args.sflow.split(",") if x.strip()]
+    sflow = {}
+    for n in sflow_rates:
+        print(f"      sFlow baseline 1:{n} ...", file=sys.stderr)
+        sconv, sres = run_replay(args.pcap, monitor, None, sample_n=n, start_ns=t0)
+        if sconv["t0_ns"] != t0:
+            sys.exit("internal error: sampled replay window grid differs from full replay")
+        sflow[n] = (sconv, sres)
 
     counters = {}
     with open(windows_csv) as f:
@@ -342,6 +353,10 @@ def main(argv=None):
             "rate_flag": pkts >= PKT_RATE_THRESH, "rate_score": float(pkts),
             "ovs_flag": ovs >= OVS_FLOW_THRESH, "ovs_score": ovs,
         })
+        for n, (_sc, sres) in sflow.items():
+            st, sr, sa = sres.get((ip, tick), (100, 0, "ALLOW"))  # host never sampled -> ALLOW
+            recs[-1][f"sflow{n}_flag"] = sa != "ALLOW"
+            recs[-1][f"sflow{n}_score"] = max((100 - st) / 100.0, sr / 100.0)
     by_key = {(r["ip"], r["w"]): r for r in recs}
 
     neg = [r for r in recs if not r["y"]]
@@ -361,11 +376,15 @@ def main(argv=None):
                     "fpr_by_action_pct": fpr_by_action},
             f"packet_rate_ge{PKT_RATE_THRESH}": {**confusion(recs, "rate_flag"), "roc_auc": roc_auc(recs, "rate_score")},
             f"ovs_flow_counter_ge{OVS_FLOW_THRESH}": {**confusion(recs, "ovs_flag"), "roc_auc": roc_auc(recs, "ovs_score")},
+            **{f"adg_on_sflow_1in{n}": {**confusion(recs, f"sflow{n}_flag"), "roc_auc": roc_auc(recs, f"sflow{n}_score"),
+                                        "sampled_packets": sflow[n][0]["sampled_packets"]}
+               for n in sflow},
         },
         "episodes": {
             "adg": episode_metrics(episodes, by_key, t0, "adg_flag"),
             "packet_rate": episode_metrics(episodes, by_key, t0, "rate_flag"),
             "ovs_flow_counter": episode_metrics(episodes, by_key, t0, "ovs_flag"),
+            **{f"adg_on_sflow_1in{n}": episode_metrics(episodes, by_key, t0, f"sflow{n}_flag") for n in sflow},
         },
     }
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -383,8 +402,9 @@ def main(argv=None):
     print("\nepisode detection (ADG vs packet-rate vs OVS flow-counter):")
     for lab, m in summary["episodes"]["adg"].items():
         pr, ov = summary["episodes"]["packet_rate"][lab], summary["episodes"]["ovs_flow_counter"][lab]
+        sf = "".join(f"   sflow1:{n} {summary['episodes'][f'adg_on_sflow_1in{n}'][lab]['detection_pct']:5.1f}%" for n in sflow)
         print(f"  {lab:32} {m['detected']:>3}/{m['episodes']:<3} ({m['detection_pct']:5.1f}%, "
-              f"median {m['median_latency_s']} s)   rate {pr['detection_pct']:5.1f}%   ovs {ov['detection_pct']:5.1f}%")
+              f"median {m['median_latency_s']} s)   rate {pr['detection_pct']:5.1f}%   ovs {ov['detection_pct']:5.1f}%{sf}")
     print(f"\nwrote {out_dir}")
     return summary
 

@@ -26,6 +26,7 @@ sources so FlowTable/SecurityGraph state matches what the daemon would hold.
 import argparse
 import csv
 import ipaddress
+import random
 import socket
 import struct
 import sys
@@ -83,8 +84,12 @@ def read_packets(path):
             yield ts_sec * 1_000_000_000 + ts_sub * mult, data
 
 
-def convert(pcaps, monitor, out, windows_csv=None, start_ns=None):
+def convert(pcaps, monitor, out, windows_csv=None, start_ns=None, sample_n=1, seed=0):
     """Writes replay lines to `out` (a text stream). Returns a summary dict.
+
+    sample_n > 1 emulates an sFlow agent on the switch port: each frame is kept with
+    probability 1/sample_n (seeded), per-host counters are scaled by sample_n (the
+    collector's standard estimator), and FLOW_EVENTs exist only for sampled frames.
 
     If windows_csv is given, writes one row per (window, monitored host) with the
     window counters plus the number of distinct 5-tuples, for switch-counter baselines.
@@ -97,7 +102,9 @@ def convert(pcaps, monitor, out, windows_csv=None, start_ns=None):
     events = []
     t0 = None
     cur = 0
-    n_pkts = n_ipv4 = n_events = n_reordered = 0
+    n_pkts = n_ipv4 = n_events = n_reordered = n_sampled = 0
+    keep = random.Random(seed).random
+    inv = 1.0 / sample_n
 
     wcsv = None
     if windows_csv is not None:
@@ -117,6 +124,8 @@ def convert(pcaps, monitor, out, windows_csv=None, start_ns=None):
             if st is None:
                 out.write(f"STATS {ip} 0 0 0 0 0 0 0 {tick}\n")
                 continue
+            if sample_n > 1:
+                st = [v * sample_n for v in st]
             out.write(f"STATS {ip} {st[0]} {st[1]} {st[2]} {st[3]} {st[4]} {st[5]} {st[6]} {tick}\n")
             if wcsv is not None:
                 wcsv.writerow([widx, tick, ip, *st, len(flows.get(ip, ()))])
@@ -137,6 +146,9 @@ def convert(pcaps, monitor, out, windows_csv=None, start_ns=None):
             while widx > cur:
                 flush(cur)
                 cur += 1
+            if sample_n > 1 and keep() >= inv:
+                continue
+            n_sampled += 1
             if len(pkt) < 34 or pkt[12] != 0x08 or pkt[13] != 0x00:
                 continue
             n_ipv4 += 1
@@ -191,7 +203,7 @@ def convert(pcaps, monitor, out, windows_csv=None, start_ns=None):
     return {
         "packets": n_pkts, "ipv4_packets": n_ipv4, "flow_events": n_events,
         "reordered_packets": n_reordered, "windows": (cur + 1) if t0 is not None else 0,
-        "t0_ns": t0, "monitored_hosts": len(seen),
+        "t0_ns": t0, "monitored_hosts": len(seen), "sample_n": sample_n, "sampled_packets": n_sampled,
     }
 
 
@@ -201,9 +213,10 @@ def main():
     ap.add_argument("--monitor", required=True, help="comma-separated CIDRs whose sources are scored")
     ap.add_argument("--out", type=Path, help="replay lines file (default: stdout)")
     ap.add_argument("--windows-csv", type=Path, help="per-window counters for baselines")
+    ap.add_argument("--sample", type=int, default=1, help="emulate sFlow 1-in-N packet sampling")
     args = ap.parse_args()
     out = open(args.out, "w", buffering=1 << 20) if args.out else sys.stdout
-    summary = convert(args.pcap, Monitor(args.monitor.split(",")), out, args.windows_csv)
+    summary = convert(args.pcap, Monitor(args.monitor.split(",")), out, args.windows_csv, sample_n=args.sample)
     if args.out:
         out.close()
     print(summary, file=sys.stderr)

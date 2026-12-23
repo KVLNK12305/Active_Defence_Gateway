@@ -109,7 +109,7 @@ class TestCicPipeline(unittest.TestCase):
             pcap, csv_path = build_capture(tmp)
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 summary = cic.main(["--pcap", str(pcap), "--labels", str(csv_path), "--name", "unittest",
-                                    "--out-dir", str(Path(tmp) / "out")])
+                                    "--out-dir", str(Path(tmp) / "out"), "--sflow", "1,64"])
             self.assertEqual(summary["clock_alignment"]["offset_hours"], -3)
             self.assertFalse(summary["clock_alignment"]["pm_fix"])
             ep = summary["episodes"]["adg"]["PortScan"]
@@ -124,6 +124,11 @@ class TestCicPipeline(unittest.TestCase):
             victim = {r["action"] for r in rows if r["ip"] == VICTIM}
             self.assertLessEqual(victim, {"ALLOW", "MIRROR"})
             self.assertEqual(adg["fpr_by_action_pct"]["DROP"], 0.0)
+            # sFlow baseline: 1-in-1 sampling must reproduce full XDP telemetry exactly.
+            same = summary["detectors"]["adg_on_sflow_1in1"]
+            self.assertEqual({k: same[k] for k in ("tp", "fp", "tn", "fn")}, {k: adg[k] for k in ("tp", "fp", "tn", "fn")})
+            self.assertIn("adg_on_sflow_1in64", summary["detectors"])
+            self.assertIn("PortScan", summary["episodes"]["adg_on_sflow_1in64"])
 
 
 if __name__ == "__main__":
