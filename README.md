@@ -22,7 +22,7 @@ The Active Defense Gateway has successfully completed **Phase 3: Active Deceptio
   - **Active Connection Preservation:** Existing established TCP sessions remain registered and mapped to their original targets, keeping reverse flows alive in draining status while shifting new incoming SYNs to the new target.
   - Verified ordered datapath transitions: installs new reverse flows, updates forward flow in-place, and reaps drained targets after expiry.
 - **Phase 3 Test & Evaluation Suite:**
-  - 179 Python unit & integration tests and 126 Rust core tests with 100% pass rate.
+  - 207 Python unit & integration tests and 134 Rust core tests with 100% pass rate.
   - Simulated 7×7 exhaustive OpenFlow flow table state transition suite (`tests/test_phase3_transitions.py`).
   - Packet-level validation suite (`tests/test_phase3_integration.py`).
   - Automated benchmark suite (`tests/run_phase3_eval.py`) recording latency, throughput impact, MTD transitions, and resource overhead.
