@@ -23,6 +23,7 @@ struct Opt {
 mod heartbeat;
 mod shutdown;
 mod profiler;
+mod tuning;
 mod telemetry_extensions;
 mod trust;
 mod network_intelligence;

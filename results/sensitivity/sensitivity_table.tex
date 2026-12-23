@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\caption{One-at-a-time parameter sensitivity on the held-out test split ($n=360$). Each row varies one parameter, all others at defaults (bold). Ranges give min--max over the swept values.}
+\label{tab:sensitivity}
+\footnotesize
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Parameter & Swept values & ROC-AUC & F1 & FPR [\%] \\
+\midrule
+$N_{\mathrm{tcp}}$ floor & 5, 10, 15, \textbf{20}, 25, 30, 40 & 0.860--0.885 & 0.757--0.831 & 9.4--10.6 \\
+$\gamma_{\mathrm{up}}$ scale & 0.5, 0.75, \textbf{1}, 1.5, 2 & 0.859--0.861 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{dest}}$ & 0.7, 0.75, 0.8, \textbf{0.85}, 0.9, 0.95 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{port}}$ & 0.7, 0.75, 0.8, \textbf{0.88}, 0.9, 0.95 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{fail}}$ & 0.7, 0.75, 0.8, \textbf{0.82}, 0.9, 0.95 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{cent}}$ & 0.2, 0.3, \textbf{0.4}, 0.5, 0.6, 0.8 & 0.849--0.895 & 0.757--0.757 & 9.4--9.4 \\
+$D_{\mathrm{out}}$ norm (B) & 6000, 9000, \textbf{12000}, 18000, 24000 & 0.849--0.895 & 0.757--0.757 & 9.4--9.4 \\
+$n_{\mathrm{ip}}$ gate & 1, \textbf{2}, 3, 4 & 0.848--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$n_{\mathrm{port}}$ gate & 3, 4, \textbf{5}, 6, 8 & 0.860--0.867 & 0.757--0.757 & 9.4--9.4 \\
+$n_{\mathrm{rst}}$ gate & 3, \textbf{5}, 8 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$N_{\mathrm{pkt}}$ frag floor & 5, \textbf{10}, 20 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$N_{\mathrm{frag}}$ burst & 3, \textbf{5}, 8 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
