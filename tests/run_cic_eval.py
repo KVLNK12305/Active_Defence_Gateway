@@ -116,9 +116,13 @@ def _parse_ts(s, fmt_cache):
     return None, False
 
 
-def load_labels(csv_paths, monitor):
+def load_labels(csv_paths, monitor, attempted="attack"):
     """Returns list of (src, naive_start_datetime, duration_ns, label, has_seconds) for
-    non-BENIGN flows from monitored sources, plus per-label raw flow counts."""
+    non-BENIGN flows from monitored sources, plus per-label raw flow counts.
+
+    The corrected labels of Engelen et al. mark attack flows that carried no malicious
+    payload as "<attack> - Attempted". attempted="attack" folds them into their parent
+    attack; attempted="benign" treats them as benign traffic."""
     flows, counts = [], defaultdict(int)
     for path in csv_paths:
         with open(path, newline="", encoding="utf-8", errors="replace") as f:
@@ -136,6 +140,10 @@ def load_labels(csv_paths, monitor):
                 counts[label] += 1
                 if label.upper() == "BENIGN" or not label:
                     continue
+                if label.endswith(" - Attempted"):
+                    if attempted == "benign":
+                        continue
+                    label = label[: -len(" - Attempted")]
                 src = row[i_src].strip()
                 if src not in monitor:
                     continue
@@ -273,6 +281,8 @@ def main(argv=None):
     ap.add_argument("--pcap", nargs="+", type=Path, required=True)
     ap.add_argument("--labels", nargs="+", type=Path, required=True, help="CICFlowMeter CSV(s) with Source IP")
     ap.add_argument("--monitor", default=DEFAULT_MONITOR)
+    ap.add_argument("--attempted", choices=("attack", "benign"), default="attack",
+                    help='corrected-label "<attack> - Attempted" flows: fold into the attack, or treat as benign')
     ap.add_argument("--name", required=True, help="output folder under results/cic_ids2017/")
     ap.add_argument("--out-dir", type=Path, help="override the output folder")
     ap.add_argument("--offset-hours", type=int, default=None, help="skip auto-alignment")
@@ -312,7 +322,7 @@ def main(argv=None):
     active = {k for k, v in counters.items() if v[0] > 0}
 
     print("[2/4] loading labels ...", file=sys.stderr)
-    flows, label_counts = load_labels(args.labels, monitor)
+    flows, label_counts = load_labels(args.labels, monitor, args.attempted)
     if not flows:
         sys.exit("no attack flows from monitored sources found in the label CSVs")
 
@@ -368,7 +378,7 @@ def main(argv=None):
         "clock_alignment": {"offset_hours": offset_h, "pm_fix": pm_fix,
                             "candidates_top5": [{"hit": round(h, 4), "offset_h": o, "pm_fix": p}
                                                 for h, o, p in (align or [])[:5]]},
-        "grace_windows": args.grace_windows, "include_idle": args.include_idle,
+        "grace_windows": args.grace_windows, "include_idle": args.include_idle, "attempted": args.attempted,
         "minute_resolution_attack_flows": sum(1 for f in flows if not f[4]),
         "host_windows": {"total": len(recs), "attack": len(recs) - len(neg), "benign": len(neg)},
         "detectors": {

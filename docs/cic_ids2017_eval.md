@@ -18,6 +18,20 @@ intrusion detection dataset: the CICIDS2017 case study" (IEEE SPW/WTMC 2021). Th
 fix known CICFlowMeter labelling errors and give full-resolution timestamps. Reviewers
 know about the original labels' problems, so citing and using the corrected set helps.
 
+The improved version (Engelen et al., CNS 2022) needs no registration:
+
+```bash
+mkdir -p data/cic-ids2017/improved && cd data/cic-ids2017/improved
+curl -LO https://intrusion-detection.distrinet-research.be/CNS2022/Datasets/CICIDS2017_improved.zip
+unzip CICIDS2017_improved.zip wednesday.csv friday.csv
+```
+
+Its timestamps have microsecond resolution (UTC), and attack flows without a malicious
+payload are labelled `<attack> - Attempted`. `--attempted attack` (default) folds them
+into their attack; `--attempted benign` treats them as benign. Report both.
+
+The PCAPs themselves are only distributed by UNB, behind its registration form.
+
 Put everything under `data/cic-ids2017/` (git-ignored).
 
 ## 2. Run
