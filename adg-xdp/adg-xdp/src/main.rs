@@ -247,13 +247,11 @@ async fn main() -> anyhow::Result<()> {
                             let mut unique_ports = std::collections::BTreeSet::new();
                             let mut total_pkts = 0u64;
                             let mut total_bytes = 0u64;
-                            for (fk, fs) in ft_guard.iter() {
-                                if fk.src_ip == event.src_ip && fk.dst_ip == event.dst_ip {
-                                    flow_count += 1;
-                                    unique_ports.insert(fk.dst_port);
-                                    total_pkts += fs.packets;
-                                    total_bytes += fs.bytes;
-                                }
+                            for (fk, fs) in ft_guard.pair_iter(event.src_ip, event.dst_ip) {
+                                flow_count += 1;
+                                unique_ports.insert(fk.dst_port);
+                                total_pkts += fs.packets;
+                                total_bytes += fs.bytes;
                             }
                             
                             let edge = network_intelligence::security_graph::GraphEdge {
