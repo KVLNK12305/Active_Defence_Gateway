@@ -1,0 +1,2290 @@
+{
+  "meta": {
+    "started_utc": "2026-12-23T15:00:38+00:00",
+    "kernel": "6.18.68-2-lts",
+    "cpus": 16,
+    "reps": 10,
+    "duration_s": 5,
+    "pin": null,
+    "seed": 2026,
+    "iperf": "iperf version 2.2.1 (4 Nov 2024) pthreads",
+    "cpu_model": "12th Gen Intel(R) Core(TM) i7-12650H",
+    "topology": "adgb_tx/adgb0 <-> adgb_rx/adgb1 veth, XDP on adgb1 ingress",
+    "rx_gro_default": "off"
+  },
+  "arms": {
+    "A_no_xdp": {
+      "label": "No XDP (baseline)",
+      "runs": [
+        {
+          "rep": 0,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 72.2045,
+            "rx_pps": 206074,
+            "softirq_pct": 19.99,
+            "system_pct": 160.5
+          },
+          "tcp4": {
+            "gbps": 211.0478,
+            "rx_pps": 583503,
+            "softirq_pct": 76.06,
+            "system_pct": 645.37
+          },
+          "udp64": {
+            "gbps": 0.3126,
+            "rx_pps": 610313,
+            "softirq_pct": 33.93,
+            "system_pct": 82.39
+          }
+        },
+        {
+          "rep": 1,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.4379,
+            "rx_pps": 223780,
+            "softirq_pct": 21.0,
+            "system_pct": 157.78
+          },
+          "tcp4": {
+            "gbps": 206.5599,
+            "rx_pps": 577162,
+            "softirq_pct": 77.74,
+            "system_pct": 647.35
+          },
+          "udp64": {
+            "gbps": 0.3116,
+            "rx_pps": 608086,
+            "softirq_pct": 32.46,
+            "system_pct": 77.63
+          }
+        },
+        {
+          "rep": 2,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 77.6648,
+            "rx_pps": 221608,
+            "softirq_pct": 20.66,
+            "system_pct": 158.93
+          },
+          "tcp4": {
+            "gbps": 165.3998,
+            "rx_pps": 445340,
+            "softirq_pct": 72.16,
+            "system_pct": 631.16
+          },
+          "udp64": {
+            "gbps": 0.3103,
+            "rx_pps": 605818,
+            "softirq_pct": 37.29,
+            "system_pct": 101.4
+          }
+        },
+        {
+          "rep": 3,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 73.8452,
+            "rx_pps": 210850,
+            "softirq_pct": 21.75,
+            "system_pct": 162.09
+          },
+          "tcp4": {
+            "gbps": 171.4861,
+            "rx_pps": 469358,
+            "softirq_pct": 74.74,
+            "system_pct": 664.3
+          },
+          "udp64": {
+            "gbps": 0.3114,
+            "rx_pps": 607731,
+            "softirq_pct": 33.93,
+            "system_pct": 83.62
+          }
+        },
+        {
+          "rep": 4,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 77.1185,
+            "rx_pps": 220015,
+            "softirq_pct": 19.62,
+            "system_pct": 155.76
+          },
+          "tcp4": {
+            "gbps": 214.8226,
+            "rx_pps": 608294,
+            "softirq_pct": 79.93,
+            "system_pct": 658.25
+          },
+          "udp64": {
+            "gbps": 0.3099,
+            "rx_pps": 605110,
+            "softirq_pct": 31.22,
+            "system_pct": 75.13
+          }
+        },
+        {
+          "rep": 5,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.1334,
+            "rx_pps": 222772,
+            "softirq_pct": 20.38,
+            "system_pct": 157.28
+          },
+          "tcp4": {
+            "gbps": 208.6021,
+            "rx_pps": 584173,
+            "softirq_pct": 78.44,
+            "system_pct": 638.26
+          },
+          "udp64": {
+            "gbps": 0.3124,
+            "rx_pps": 611161,
+            "softirq_pct": 32.9,
+            "system_pct": 79.93
+          }
+        },
+        {
+          "rep": 6,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 79.097,
+            "rx_pps": 225375,
+            "softirq_pct": 19.78,
+            "system_pct": 156.64
+          },
+          "tcp4": {
+            "gbps": 211.4834,
+            "rx_pps": 593820,
+            "softirq_pct": 78.33,
+            "system_pct": 639.19
+          },
+          "udp64": {
+            "gbps": 0.313,
+            "rx_pps": 611287,
+            "softirq_pct": 31.85,
+            "system_pct": 77.4
+          }
+        },
+        {
+          "rep": 7,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 81.4782,
+            "rx_pps": 232621,
+            "softirq_pct": 20.47,
+            "system_pct": 156.11
+          },
+          "tcp4": {
+            "gbps": 214.1743,
+            "rx_pps": 596328,
+            "softirq_pct": 76.8,
+            "system_pct": 652.46
+          },
+          "udp64": {
+            "gbps": 0.3119,
+            "rx_pps": 606952,
+            "softirq_pct": 32.01,
+            "system_pct": 78.51
+          }
+        },
+        {
+          "rep": 8,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 72.7384,
+            "rx_pps": 207267,
+            "softirq_pct": 20.98,
+            "system_pct": 154.07
+          },
+          "tcp4": {
+            "gbps": 214.5624,
+            "rx_pps": 607525,
+            "softirq_pct": 80.37,
+            "system_pct": 664.53
+          },
+          "udp64": {
+            "gbps": 0.3107,
+            "rx_pps": 607178,
+            "softirq_pct": 31.83,
+            "system_pct": 76.76
+          }
+        },
+        {
+          "rep": 9,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 79.1125,
+            "rx_pps": 225606,
+            "softirq_pct": 19.21,
+            "system_pct": 155.7
+          },
+          "tcp4": {
+            "gbps": 215.5992,
+            "rx_pps": 612138,
+            "softirq_pct": 80.77,
+            "system_pct": 661.48
+          },
+          "udp64": {
+            "gbps": 0.3039,
+            "rx_pps": 591262,
+            "softirq_pct": 33.58,
+            "system_pct": 82.44
+          }
+        }
+      ],
+      "attach_mode": "none",
+      "offloads": {
+        "rx-checksumming": "on",
+        "tx-checksumming": "on",
+        "tcp-segmentation-offload": "on",
+        "generic-segmentation-offload": "on",
+        "generic-receive-offload": "off",
+        "rx-gro-hw": "off"
+      },
+      "summary": {
+        "tcp1": {
+          "gbps": {
+            "n": 10,
+            "mean": 76.983,
+            "sd": 3.052,
+            "ci95": [
+              74.7999,
+              79.1661
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 219596.8,
+            "sd": 8707.1193,
+            "ci95": [
+              213368.5348,
+              225825.0652
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 20.384,
+            "sd": 0.7576,
+            "ci95": [
+              19.8421,
+              20.9259
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 157.486,
+            "sd": 2.4254,
+            "ci95": [
+              155.7511,
+              159.2209
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        },
+        "tcp4": {
+          "gbps": {
+            "n": 10,
+            "mean": 203.3738,
+            "sd": 18.6886,
+            "ci95": [
+              190.0057,
+              216.7418
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 567764.1,
+            "sd": 59595.0758,
+            "ci95": [
+              525135.3128,
+              610392.8872
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 77.534,
+            "sd": 2.6905,
+            "ci95": [
+              75.6095,
+              79.4585
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 650.235,
+            "sd": 11.8277,
+            "ci95": [
+              641.7746,
+              658.6954
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        },
+        "udp64": {
+          "gbps": {
+            "n": 10,
+            "mean": 0.3108,
+            "sd": 0.0026,
+            "ci95": [
+              0.3089,
+              0.3126
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 606489.8,
+            "sd": 5758.7309,
+            "ci95": [
+              602370.5383,
+              610609.0617
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 33.1,
+            "sd": 1.7484,
+            "ci95": [
+              31.8494,
+              34.3506
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 81.521,
+            "sd": 7.516,
+            "ci95": [
+              76.1448,
+              86.8972
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        }
+      }
+    },
+    "B_xdp_pass_drv": {
+      "label": "XDP_PASS, native",
+      "runs": [
+        {
+          "rep": 0,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 13.5102,
+            "rx_pps": 1170721,
+            "softirq_pct": 81.43,
+            "system_pct": 83.84
+          },
+          "tcp4": {
+            "gbps": 15.4257,
+            "rx_pps": 1329121,
+            "softirq_pct": 146.12,
+            "system_pct": 122.23
+          },
+          "udp64": {
+            "gbps": 0.3031,
+            "rx_pps": 591785,
+            "softirq_pct": 50.37,
+            "system_pct": 90.42
+          }
+        },
+        {
+          "rep": 1,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.8235,
+            "rx_pps": 1110800,
+            "softirq_pct": 81.16,
+            "system_pct": 81.96
+          },
+          "tcp4": {
+            "gbps": 12.4829,
+            "rx_pps": 1075690,
+            "softirq_pct": 136.49,
+            "system_pct": 106.84
+          },
+          "udp64": {
+            "gbps": 0.2888,
+            "rx_pps": 562115,
+            "softirq_pct": 52.15,
+            "system_pct": 101.49
+          }
+        },
+        {
+          "rep": 2,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.7931,
+            "rx_pps": 1106970,
+            "softirq_pct": 80.92,
+            "system_pct": 90.11
+          },
+          "tcp4": {
+            "gbps": 14.9049,
+            "rx_pps": 1284913,
+            "softirq_pct": 143.85,
+            "system_pct": 124.03
+          },
+          "udp64": {
+            "gbps": 0.282,
+            "rx_pps": 550677,
+            "softirq_pct": 54.41,
+            "system_pct": 112.88
+          }
+        },
+        {
+          "rep": 3,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.4274,
+            "rx_pps": 1076120,
+            "softirq_pct": 82.0,
+            "system_pct": 84.42
+          },
+          "tcp4": {
+            "gbps": 12.0704,
+            "rx_pps": 1040567,
+            "softirq_pct": 139.63,
+            "system_pct": 109.68
+          },
+          "udp64": {
+            "gbps": 0.2907,
+            "rx_pps": 565627,
+            "softirq_pct": 54.8,
+            "system_pct": 97.12
+          }
+        },
+        {
+          "rep": 4,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.1736,
+            "rx_pps": 1052802,
+            "softirq_pct": 80.97,
+            "system_pct": 81.17
+          },
+          "tcp4": {
+            "gbps": 13.4926,
+            "rx_pps": 1163246,
+            "softirq_pct": 141.79,
+            "system_pct": 108.42
+          },
+          "udp64": {
+            "gbps": 0.2954,
+            "rx_pps": 577307,
+            "softirq_pct": 52.05,
+            "system_pct": 101.65
+          }
+        },
+        {
+          "rep": 5,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 13.061,
+            "rx_pps": 1128980,
+            "softirq_pct": 81.04,
+            "system_pct": 79.44
+          },
+          "tcp4": {
+            "gbps": 13.8438,
+            "rx_pps": 1190622,
+            "softirq_pct": 144.32,
+            "system_pct": 115.46
+          },
+          "udp64": {
+            "gbps": 0.3075,
+            "rx_pps": 599088,
+            "softirq_pct": 50.55,
+            "system_pct": 85.07
+          }
+        },
+        {
+          "rep": 6,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 13.082,
+            "rx_pps": 1134109,
+            "softirq_pct": 81.14,
+            "system_pct": 76.53
+          },
+          "tcp4": {
+            "gbps": 12.8968,
+            "rx_pps": 1110150,
+            "softirq_pct": 136.51,
+            "system_pct": 92.12
+          },
+          "udp64": {
+            "gbps": 0.3064,
+            "rx_pps": 596167,
+            "softirq_pct": 49.89,
+            "system_pct": 88.68
+          }
+        },
+        {
+          "rep": 7,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 13.2462,
+            "rx_pps": 1146917,
+            "softirq_pct": 81.13,
+            "system_pct": 78.52
+          },
+          "tcp4": {
+            "gbps": 17.1191,
+            "rx_pps": 1475688,
+            "softirq_pct": 143.37,
+            "system_pct": 116.28
+          },
+          "udp64": {
+            "gbps": 0.3068,
+            "rx_pps": 596823,
+            "softirq_pct": 49.45,
+            "system_pct": 89.01
+          }
+        },
+        {
+          "rep": 8,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 13.1159,
+            "rx_pps": 1136013,
+            "softirq_pct": 81.12,
+            "system_pct": 78.32
+          },
+          "tcp4": {
+            "gbps": 12.8233,
+            "rx_pps": 1105329,
+            "softirq_pct": 136.73,
+            "system_pct": 92.66
+          },
+          "udp64": {
+            "gbps": 0.3017,
+            "rx_pps": 586975,
+            "softirq_pct": 49.53,
+            "system_pct": 87.53
+          }
+        },
+        {
+          "rep": 9,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 13.2623,
+            "rx_pps": 1147141,
+            "softirq_pct": 80.86,
+            "system_pct": 76.86
+          },
+          "tcp4": {
+            "gbps": 14.9115,
+            "rx_pps": 1283995,
+            "softirq_pct": 144.58,
+            "system_pct": 117.75
+          },
+          "udp64": {
+            "gbps": 0.3047,
+            "rx_pps": 594787,
+            "softirq_pct": 49.63,
+            "system_pct": 90.58
+          }
+        }
+      ],
+      "attach_mode": "xdpdrv",
+      "offloads": {
+        "rx-checksumming": "on",
+        "tx-checksumming": "on",
+        "tcp-segmentation-offload": "on",
+        "generic-segmentation-offload": "on",
+        "generic-receive-offload": "off",
+        "rx-gro-hw": "off"
+      },
+      "summary": {
+        "tcp1": {
+          "gbps": {
+            "n": 10,
+            "mean": 12.9495,
+            "sd": 0.4045,
+            "ci95": [
+              12.6601,
+              13.2389
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 1121057.3,
+            "sd": 35361.8858,
+            "ci95": [
+              1095762.6882,
+              1146351.9118
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 81.177,
+            "sd": 0.3294,
+            "ci95": [
+              80.9414,
+              81.4126
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 81.117,
+            "sd": 4.1694,
+            "ci95": [
+              78.1346,
+              84.0994
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        },
+        "tcp4": {
+          "gbps": {
+            "n": 10,
+            "mean": 13.9971,
+            "sd": 1.5748,
+            "ci95": [
+              12.8706,
+              15.1236
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 1205932.1,
+            "sd": 135784.0881,
+            "ci95": [
+              1108804.7632,
+              1303059.4368
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 141.339,
+            "sd": 3.71,
+            "ci95": [
+              138.6852,
+              143.9928
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 110.547,
+            "sd": 11.084,
+            "ci95": [
+              102.6186,
+              118.4754
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        },
+        "udp64": {
+          "gbps": {
+            "n": 10,
+            "mean": 0.2987,
+            "sd": 0.0089,
+            "ci95": [
+              0.2923,
+              0.3051
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 582135.1,
+            "sd": 17201.0645,
+            "ci95": [
+              569831.0546,
+              594439.1454
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 51.283,
+            "sd": 1.999,
+            "ci95": [
+              49.8531,
+              52.7129
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 94.443,
+            "sd": 8.6806,
+            "ci95": [
+              88.2337,
+              100.6523
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        }
+      }
+    },
+    "C_adg_drv": {
+      "label": "adg-xdp, native",
+      "runs": [
+        {
+          "rep": 0,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.3032,
+            "rx_pps": 1064773,
+            "softirq_pct": 82.66,
+            "system_pct": 76.46,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "tcp4": {
+            "gbps": 16.0504,
+            "rx_pps": 1383885,
+            "softirq_pct": 141.24,
+            "system_pct": 113.93,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "udp64": {
+            "gbps": 0.2995,
+            "rx_pps": 583325,
+            "softirq_pct": 54.45,
+            "system_pct": 92.7,
+            "adg_daemon_cpu_pct": 1.197
+          }
+        },
+        {
+          "rep": 1,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 11.9869,
+            "rx_pps": 1038796,
+            "softirq_pct": 83.18,
+            "system_pct": 78.77,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "tcp4": {
+            "gbps": 10.0926,
+            "rx_pps": 867641,
+            "softirq_pct": 131.64,
+            "system_pct": 95.97,
+            "adg_daemon_cpu_pct": 0.993
+          },
+          "udp64": {
+            "gbps": 0.2874,
+            "rx_pps": 559542,
+            "softirq_pct": 54.87,
+            "system_pct": 96.62,
+            "adg_daemon_cpu_pct": 1.396
+          }
+        },
+        {
+          "rep": 2,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.0997,
+            "rx_pps": 1048410,
+            "softirq_pct": 82.43,
+            "system_pct": 78.06,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "tcp4": {
+            "gbps": 10.8931,
+            "rx_pps": 938865,
+            "softirq_pct": 126.97,
+            "system_pct": 82.87,
+            "adg_daemon_cpu_pct": 0.961
+          },
+          "udp64": {
+            "gbps": 0.2766,
+            "rx_pps": 538421,
+            "softirq_pct": 54.66,
+            "system_pct": 104.25,
+            "adg_daemon_cpu_pct": 1.395
+          }
+        },
+        {
+          "rep": 3,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.3878,
+            "rx_pps": 1071656,
+            "softirq_pct": 82.76,
+            "system_pct": 76.96,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "tcp4": {
+            "gbps": 13.9059,
+            "rx_pps": 1198449,
+            "softirq_pct": 141.54,
+            "system_pct": 111.09,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "udp64": {
+            "gbps": 0.2941,
+            "rx_pps": 572533,
+            "softirq_pct": 55.49,
+            "system_pct": 129.54,
+            "adg_daemon_cpu_pct": 0.997
+          }
+        },
+        {
+          "rep": 4,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 11.052,
+            "rx_pps": 957930,
+            "softirq_pct": 83.2,
+            "system_pct": 98.27,
+            "adg_daemon_cpu_pct": 1.396
+          },
+          "tcp4": {
+            "gbps": 12.2417,
+            "rx_pps": 1054429,
+            "softirq_pct": 142.74,
+            "system_pct": 138.6,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "udp64": {
+            "gbps": 0.2945,
+            "rx_pps": 574793,
+            "softirq_pct": 53.45,
+            "system_pct": 88.69,
+            "adg_daemon_cpu_pct": 0.996
+          }
+        },
+        {
+          "rep": 5,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.621,
+            "rx_pps": 1092028,
+            "softirq_pct": 82.54,
+            "system_pct": 74.13,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "tcp4": {
+            "gbps": 11.4542,
+            "rx_pps": 985040,
+            "softirq_pct": 132.59,
+            "system_pct": 86.1,
+            "adg_daemon_cpu_pct": 0.993
+          },
+          "udp64": {
+            "gbps": 0.2906,
+            "rx_pps": 565265,
+            "softirq_pct": 53.72,
+            "system_pct": 88.58,
+            "adg_daemon_cpu_pct": 1.195
+          }
+        },
+        {
+          "rep": 6,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.5828,
+            "rx_pps": 1089093,
+            "softirq_pct": 82.5,
+            "system_pct": 74.49,
+            "adg_daemon_cpu_pct": 0.797
+          },
+          "tcp4": {
+            "gbps": 11.4982,
+            "rx_pps": 989446,
+            "softirq_pct": 131.69,
+            "system_pct": 85.24,
+            "adg_daemon_cpu_pct": 0.993
+          },
+          "udp64": {
+            "gbps": 0.2967,
+            "rx_pps": 577622,
+            "softirq_pct": 53.02,
+            "system_pct": 88.24,
+            "adg_daemon_cpu_pct": 0.997
+          }
+        },
+        {
+          "rep": 7,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.331,
+            "rx_pps": 1067224,
+            "softirq_pct": 82.47,
+            "system_pct": 73.66,
+            "adg_daemon_cpu_pct": 0.597
+          },
+          "tcp4": {
+            "gbps": 15.8889,
+            "rx_pps": 1368601,
+            "softirq_pct": 141.95,
+            "system_pct": 108.0,
+            "adg_daemon_cpu_pct": 1.193
+          },
+          "udp64": {
+            "gbps": 0.3011,
+            "rx_pps": 586853,
+            "softirq_pct": 53.06,
+            "system_pct": 89.91,
+            "adg_daemon_cpu_pct": 1.198
+          }
+        },
+        {
+          "rep": 8,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.361,
+            "rx_pps": 1069593,
+            "softirq_pct": 82.7,
+            "system_pct": 74.89,
+            "adg_daemon_cpu_pct": 0.797
+          },
+          "tcp4": {
+            "gbps": 15.0494,
+            "rx_pps": 1297600,
+            "softirq_pct": 140.87,
+            "system_pct": 106.3,
+            "adg_daemon_cpu_pct": 0.998
+          },
+          "udp64": {
+            "gbps": 0.2975,
+            "rx_pps": 581895,
+            "softirq_pct": 53.34,
+            "system_pct": 88.22,
+            "adg_daemon_cpu_pct": 1.198
+          }
+        },
+        {
+          "rep": 9,
+          "attach_mode": "xdpdrv",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 12.52,
+            "rx_pps": 1083535,
+            "softirq_pct": 82.74,
+            "system_pct": 71.73,
+            "adg_daemon_cpu_pct": 0.797
+          },
+          "tcp4": {
+            "gbps": 10.7438,
+            "rx_pps": 926227,
+            "softirq_pct": 128.93,
+            "system_pct": 78.03,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "udp64": {
+            "gbps": 0.294,
+            "rx_pps": 574798,
+            "softirq_pct": 53.88,
+            "system_pct": 91.76,
+            "adg_daemon_cpu_pct": 0.998
+          }
+        }
+      ],
+      "attach_mode": "xdpdrv",
+      "offloads": {
+        "rx-checksumming": "on",
+        "tx-checksumming": "on",
+        "tcp-segmentation-offload": "on",
+        "generic-segmentation-offload": "on",
+        "generic-receive-offload": "off",
+        "rx-gro-hw": "off"
+      },
+      "summary": {
+        "tcp1": {
+          "gbps": {
+            "n": 10,
+            "mean": 12.2245,
+            "sd": 0.4574,
+            "ci95": [
+              11.8974,
+              12.5517
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 1058303.8,
+            "sd": 39019.0823,
+            "ci95": [
+              1030393.1693,
+              1086214.4307
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 82.718,
+            "sd": 0.2739,
+            "ci95": [
+              82.5221,
+              82.9139
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 77.742,
+            "sd": 7.5231,
+            "ci95": [
+              72.3607,
+              83.1233
+            ]
+          },
+          "adg_daemon_cpu_pct": {
+            "n": 10,
+            "mean": 0.9162,
+            "sd": 0.2146,
+            "ci95": [
+              0.7627,
+              1.0697
+            ]
+          }
+        },
+        "tcp4": {
+          "gbps": {
+            "n": 10,
+            "mean": 12.7818,
+            "sd": 2.2459,
+            "ci95": [
+              11.1753,
+              14.3883
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 1101018.3,
+            "sd": 194116.7289,
+            "ci95": [
+              962165.2049,
+              1239871.3951
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 136.016,
+            "sd": 6.1773,
+            "ci95": [
+              131.5973,
+              140.4347
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 100.613,
+            "sd": 18.5902,
+            "ci95": [
+              87.3153,
+              113.9107
+            ]
+          },
+          "adg_daemon_cpu_pct": {
+            "n": 10,
+            "mean": 1.0112,
+            "sd": 0.0648,
+            "ci95": [
+              0.9649,
+              1.0575
+            ]
+          }
+        },
+        "udp64": {
+          "gbps": {
+            "n": 10,
+            "mean": 0.2932,
+            "sd": 0.0071,
+            "ci95": [
+              0.2881,
+              0.2983
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 571504.7,
+            "sd": 14220.3176,
+            "ci95": [
+              561332.8043,
+              581676.5957
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 53.994,
+            "sd": 0.836,
+            "ci95": [
+              53.396,
+              54.592
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 95.851,
+            "sd": 12.8597,
+            "ci95": [
+              86.6524,
+              105.0496
+            ]
+          },
+          "adg_daemon_cpu_pct": {
+            "n": 10,
+            "mean": 1.1567,
+            "sd": 0.1573,
+            "ci95": [
+              1.0442,
+              1.2692
+            ]
+          }
+        }
+      }
+    },
+    "D_adg_skb": {
+      "label": "adg-xdp, generic",
+      "runs": [
+        {
+          "rep": 0,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 49.0844,
+            "rx_pps": 139686,
+            "softirq_pct": 68.22,
+            "system_pct": 82.62,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "tcp4": {
+            "gbps": 116.0305,
+            "rx_pps": 329701,
+            "softirq_pct": 282.44,
+            "system_pct": 308.08,
+            "adg_daemon_cpu_pct": 0.797
+          },
+          "udp64": {
+            "gbps": 0.3107,
+            "rx_pps": 605108,
+            "softirq_pct": 45.48,
+            "system_pct": 87.13,
+            "adg_daemon_cpu_pct": 1.197
+          }
+        },
+        {
+          "rep": 1,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 45.5928,
+            "rx_pps": 130021,
+            "softirq_pct": 69.29,
+            "system_pct": 83.66,
+            "adg_daemon_cpu_pct": 1.197
+          },
+          "tcp4": {
+            "gbps": 104.2223,
+            "rx_pps": 295569,
+            "softirq_pct": 270.17,
+            "system_pct": 328.77,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "udp64": {
+            "gbps": 0.3073,
+            "rx_pps": 600957,
+            "softirq_pct": 47.72,
+            "system_pct": 95.65,
+            "adg_daemon_cpu_pct": 1.397
+          }
+        },
+        {
+          "rep": 2,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 46.4929,
+            "rx_pps": 132597,
+            "softirq_pct": 68.04,
+            "system_pct": 97.09,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "tcp4": {
+            "gbps": 113.3685,
+            "rx_pps": 322285,
+            "softirq_pct": 281.61,
+            "system_pct": 321.99,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "udp64": {
+            "gbps": 0.3082,
+            "rx_pps": 600331,
+            "softirq_pct": 45.73,
+            "system_pct": 92.06,
+            "adg_daemon_cpu_pct": 1.197
+          }
+        },
+        {
+          "rep": 3,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 47.6037,
+            "rx_pps": 135709,
+            "softirq_pct": 68.29,
+            "system_pct": 99.32,
+            "adg_daemon_cpu_pct": 0.996
+          },
+          "tcp4": {
+            "gbps": 109.2581,
+            "rx_pps": 309767,
+            "softirq_pct": 276.5,
+            "system_pct": 315.56,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "udp64": {
+            "gbps": 0.3043,
+            "rx_pps": 594093,
+            "softirq_pct": 49.17,
+            "system_pct": 98.74,
+            "adg_daemon_cpu_pct": 1.395
+          }
+        },
+        {
+          "rep": 4,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 48.2429,
+            "rx_pps": 137565,
+            "softirq_pct": 67.12,
+            "system_pct": 82.5,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "tcp4": {
+            "gbps": 113.8685,
+            "rx_pps": 323604,
+            "softirq_pct": 282.45,
+            "system_pct": 312.32,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "udp64": {
+            "gbps": 0.3126,
+            "rx_pps": 608045,
+            "softirq_pct": 43.64,
+            "system_pct": 85.67,
+            "adg_daemon_cpu_pct": 0.996
+          }
+        },
+        {
+          "rep": 5,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 48.0156,
+            "rx_pps": 136788,
+            "softirq_pct": 67.32,
+            "system_pct": 82.9,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "tcp4": {
+            "gbps": 116.906,
+            "rx_pps": 332434,
+            "softirq_pct": 286.22,
+            "system_pct": 316.47,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "udp64": {
+            "gbps": 0.3095,
+            "rx_pps": 602365,
+            "softirq_pct": 45.68,
+            "system_pct": 88.33,
+            "adg_daemon_cpu_pct": 1.196
+          }
+        },
+        {
+          "rep": 6,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 48.8382,
+            "rx_pps": 139100,
+            "softirq_pct": 67.85,
+            "system_pct": 84.41,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "tcp4": {
+            "gbps": 115.7705,
+            "rx_pps": 328766,
+            "softirq_pct": 282.95,
+            "system_pct": 314.64,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "udp64": {
+            "gbps": 0.3072,
+            "rx_pps": 602308,
+            "softirq_pct": 46.26,
+            "system_pct": 87.67,
+            "adg_daemon_cpu_pct": 1.197
+          }
+        },
+        {
+          "rep": 7,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 47.6512,
+            "rx_pps": 135815,
+            "softirq_pct": 68.38,
+            "system_pct": 78.18,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "tcp4": {
+            "gbps": 115.3581,
+            "rx_pps": 328038,
+            "softirq_pct": 285.39,
+            "system_pct": 312.29,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "udp64": {
+            "gbps": 0.3111,
+            "rx_pps": 607926,
+            "softirq_pct": 43.85,
+            "system_pct": 85.07,
+            "adg_daemon_cpu_pct": 1.197
+          }
+        },
+        {
+          "rep": 8,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 47.4126,
+            "rx_pps": 135242,
+            "softirq_pct": 68.16,
+            "system_pct": 83.31,
+            "adg_daemon_cpu_pct": 0.995
+          },
+          "tcp4": {
+            "gbps": 115.9862,
+            "rx_pps": 330180,
+            "softirq_pct": 283.87,
+            "system_pct": 313.27,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "udp64": {
+            "gbps": 0.3091,
+            "rx_pps": 603591,
+            "softirq_pct": 44.37,
+            "system_pct": 88.53,
+            "adg_daemon_cpu_pct": 1.196
+          }
+        },
+        {
+          "rep": 9,
+          "attach_mode": "xdpgeneric",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "off",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 47.7667,
+            "rx_pps": 136123,
+            "softirq_pct": 67.03,
+            "system_pct": 76.83,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "tcp4": {
+            "gbps": 116.5024,
+            "rx_pps": 331075,
+            "softirq_pct": 285.04,
+            "system_pct": 311.43,
+            "adg_daemon_cpu_pct": 0.796
+          },
+          "udp64": {
+            "gbps": 0.3093,
+            "rx_pps": 603747,
+            "softirq_pct": 42.37,
+            "system_pct": 84.13,
+            "adg_daemon_cpu_pct": 1.196
+          }
+        }
+      ],
+      "attach_mode": "xdpgeneric",
+      "offloads": {
+        "rx-checksumming": "on",
+        "tx-checksumming": "on",
+        "tcp-segmentation-offload": "on",
+        "generic-segmentation-offload": "on",
+        "generic-receive-offload": "off",
+        "rx-gro-hw": "off"
+      },
+      "summary": {
+        "tcp1": {
+          "gbps": {
+            "n": 10,
+            "mean": 47.6701,
+            "sd": 1.0324,
+            "ci95": [
+              46.9316,
+              48.4086
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 135864.6,
+            "sd": 2869.7828,
+            "ci95": [
+              133811.8236,
+              137917.3764
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 67.97,
+            "sd": 0.6798,
+            "ci95": [
+              67.4837,
+              68.4563
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 85.082,
+            "sd": 7.3466,
+            "ci95": [
+              79.8269,
+              90.3371
+            ]
+          },
+          "adg_daemon_cpu_pct": {
+            "n": 10,
+            "mean": 0.9558,
+            "sd": 0.1266,
+            "ci95": [
+              0.8652,
+              1.0464
+            ]
+          }
+        },
+        "tcp4": {
+          "gbps": {
+            "n": 10,
+            "mean": 113.7271,
+            "sd": 4.021,
+            "ci95": [
+              110.8509,
+              116.6033
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 323141.9,
+            "sd": 11726.2134,
+            "ci95": [
+              314754.0551,
+              331529.7449
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 281.664,
+            "sd": 4.8598,
+            "ci95": [
+              278.1877,
+              285.1403
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 315.482,
+            "sd": 5.9339,
+            "ci95": [
+              311.2374,
+              319.7266
+            ]
+          },
+          "adg_daemon_cpu_pct": {
+            "n": 10,
+            "mean": 0.856,
+            "sd": 0.0964,
+            "ci95": [
+              0.7871,
+              0.9249
+            ]
+          }
+        },
+        "udp64": {
+          "gbps": {
+            "n": 10,
+            "mean": 0.3089,
+            "sd": 0.0023,
+            "ci95": [
+              0.3073,
+              0.3106
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 602847.1,
+            "sd": 4032.4905,
+            "ci95": [
+              599962.6305,
+              605731.5695
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 45.427,
+            "sd": 2.0073,
+            "ci95": [
+              43.9912,
+              46.8628
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 89.298,
+            "sd": 4.7581,
+            "ci95": [
+              85.8945,
+              92.7015
+            ]
+          },
+          "adg_daemon_cpu_pct": {
+            "n": 10,
+            "mean": 1.2164,
+            "sd": 0.1135,
+            "ci95": [
+              1.1352,
+              1.2976
+            ]
+          }
+        }
+      }
+    },
+    "E_no_xdp_gro_off": {
+      "label": "No XDP, GRO flipped",
+      "runs": [
+        {
+          "rep": 0,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.263,
+            "rx_pps": 223162,
+            "softirq_pct": 20.4,
+            "system_pct": 156.42
+          },
+          "tcp4": {
+            "gbps": 210.3366,
+            "rx_pps": 588492,
+            "softirq_pct": 77.82,
+            "system_pct": 650.83
+          },
+          "udp64": {
+            "gbps": 0.3122,
+            "rx_pps": 609429,
+            "softirq_pct": 31.42,
+            "system_pct": 75.32
+          }
+        },
+        {
+          "rep": 1,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.0566,
+            "rx_pps": 222850,
+            "softirq_pct": 20.41,
+            "system_pct": 158.1
+          },
+          "tcp4": {
+            "gbps": 201.9924,
+            "rx_pps": 566343,
+            "softirq_pct": 78.58,
+            "system_pct": 654.38
+          },
+          "udp64": {
+            "gbps": 0.3112,
+            "rx_pps": 607592,
+            "softirq_pct": 34.55,
+            "system_pct": 87.38
+          }
+        },
+        {
+          "rep": 2,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.3094,
+            "rx_pps": 223538,
+            "softirq_pct": 20.38,
+            "system_pct": 159.08
+          },
+          "tcp4": {
+            "gbps": 209.0089,
+            "rx_pps": 585894,
+            "softirq_pct": 79.5,
+            "system_pct": 644.33
+          },
+          "udp64": {
+            "gbps": 0.3117,
+            "rx_pps": 608758,
+            "softirq_pct": 31.87,
+            "system_pct": 76.06
+          }
+        },
+        {
+          "rep": 3,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.0109,
+            "rx_pps": 222555,
+            "softirq_pct": 21.53,
+            "system_pct": 159.54
+          },
+          "tcp4": {
+            "gbps": 182.8437,
+            "rx_pps": 506392,
+            "softirq_pct": 75.89,
+            "system_pct": 640.61
+          },
+          "udp64": {
+            "gbps": 0.3129,
+            "rx_pps": 609345,
+            "softirq_pct": 34.11,
+            "system_pct": 92.43
+          }
+        },
+        {
+          "rep": 4,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 75.8542,
+            "rx_pps": 216106,
+            "softirq_pct": 20.2,
+            "system_pct": 154.6
+          },
+          "tcp4": {
+            "gbps": 189.7209,
+            "rx_pps": 529084,
+            "softirq_pct": 79.27,
+            "system_pct": 639.43
+          },
+          "udp64": {
+            "gbps": 0.3129,
+            "rx_pps": 611480,
+            "softirq_pct": 32.48,
+            "system_pct": 76.05
+          }
+        },
+        {
+          "rep": 5,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.9535,
+            "rx_pps": 225369,
+            "softirq_pct": 19.58,
+            "system_pct": 156.66
+          },
+          "tcp4": {
+            "gbps": 211.1723,
+            "rx_pps": 591697,
+            "softirq_pct": 76.98,
+            "system_pct": 650.28
+          },
+          "udp64": {
+            "gbps": 0.3122,
+            "rx_pps": 609370,
+            "softirq_pct": 31.43,
+            "system_pct": 74.34
+          }
+        },
+        {
+          "rep": 6,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 81.4041,
+            "rx_pps": 232088,
+            "softirq_pct": 20.37,
+            "system_pct": 153.21
+          },
+          "tcp4": {
+            "gbps": 214.2305,
+            "rx_pps": 603658,
+            "softirq_pct": 78.65,
+            "system_pct": 657.18
+          },
+          "udp64": {
+            "gbps": 0.3126,
+            "rx_pps": 610245,
+            "softirq_pct": 32.42,
+            "system_pct": 79.54
+          }
+        },
+        {
+          "rep": 7,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 80.4302,
+            "rx_pps": 229251,
+            "softirq_pct": 20.41,
+            "system_pct": 155.48
+          },
+          "tcp4": {
+            "gbps": 214.9323,
+            "rx_pps": 606425,
+            "softirq_pct": 78.89,
+            "system_pct": 655.94
+          },
+          "udp64": {
+            "gbps": 0.3004,
+            "rx_pps": 586327,
+            "softirq_pct": 34.45,
+            "system_pct": 82.39
+          }
+        },
+        {
+          "rep": 8,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 80.7407,
+            "rx_pps": 230266,
+            "softirq_pct": 21.01,
+            "system_pct": 152.9
+          },
+          "tcp4": {
+            "gbps": 202.2602,
+            "rx_pps": 568353,
+            "softirq_pct": 78.2,
+            "system_pct": 638.54
+          },
+          "udp64": {
+            "gbps": 0.3126,
+            "rx_pps": 509907,
+            "softirq_pct": 26.84,
+            "system_pct": 66.27
+          }
+        },
+        {
+          "rep": 9,
+          "attach_mode": "none",
+          "offloads": {
+            "rx-checksumming": "on",
+            "tx-checksumming": "on",
+            "tcp-segmentation-offload": "on",
+            "generic-segmentation-offload": "on",
+            "generic-receive-offload": "on",
+            "rx-gro-hw": "off"
+          },
+          "tcp1": {
+            "gbps": 78.6145,
+            "rx_pps": 224390,
+            "softirq_pct": 19.99,
+            "system_pct": 157.54
+          },
+          "tcp4": {
+            "gbps": 206.5944,
+            "rx_pps": 575548,
+            "softirq_pct": 77.59,
+            "system_pct": 641.89
+          },
+          "udp64": {
+            "gbps": 0.3131,
+            "rx_pps": 611750,
+            "softirq_pct": 31.82,
+            "system_pct": 76.12
+          }
+        }
+      ],
+      "attach_mode": "none",
+      "offloads": {
+        "rx-checksumming": "on",
+        "tx-checksumming": "on",
+        "tcp-segmentation-offload": "on",
+        "generic-segmentation-offload": "on",
+        "generic-receive-offload": "on",
+        "rx-gro-hw": "off"
+      },
+      "summary": {
+        "tcp1": {
+          "gbps": {
+            "n": 10,
+            "mean": 78.8637,
+            "sd": 1.6195,
+            "ci95": [
+              77.7053,
+              80.0221
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 224957.5,
+            "sd": 4615.808,
+            "ci95": [
+              221655.7793,
+              228259.2207
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 20.428,
+            "sd": 0.5295,
+            "ci95": [
+              20.0493,
+              20.8067
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 156.353,
+            "sd": 2.3043,
+            "ci95": [
+              154.7047,
+              158.0013
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        },
+        "tcp4": {
+          "gbps": {
+            "n": 10,
+            "mean": 204.3092,
+            "sd": 10.5682,
+            "ci95": [
+              196.7497,
+              211.8687
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 572188.6,
+            "sd": 32048.6406,
+            "ci95": [
+              549263.9764,
+              595113.2236
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 78.137,
+            "sd": 1.1035,
+            "ci95": [
+              77.3477,
+              78.9263
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 647.341,
+            "sd": 7.1898,
+            "ci95": [
+              642.1981,
+              652.4839
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        },
+        "udp64": {
+          "gbps": {
+            "n": 10,
+            "mean": 0.3112,
+            "sd": 0.0038,
+            "ci95": [
+              0.3084,
+              0.3139
+            ]
+          },
+          "rx_pps": {
+            "n": 10,
+            "mean": 597420.3,
+            "sd": 31640.9316,
+            "ci95": [
+              574787.3136,
+              620053.2864
+            ]
+          },
+          "softirq_pct": {
+            "n": 10,
+            "mean": 32.139,
+            "sd": 2.2238,
+            "ci95": [
+              30.5483,
+              33.7297
+            ]
+          },
+          "system_pct": {
+            "n": 10,
+            "mean": 78.59,
+            "sd": 7.3306,
+            "ci95": [
+              73.3463,
+              83.8337
+            ]
+          },
+          "adg_daemon_cpu_pct": null
+        }
+      }
+    }
+  }
+}
