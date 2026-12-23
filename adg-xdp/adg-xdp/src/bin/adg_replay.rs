@@ -8,7 +8,7 @@ use adg_xdp::network_intelligence::{
 };
 use adg_xdp::profiler::{FragAllowlist, HostProfiler};
 use adg_xdp::trust::{TrustEngine, TrustTracker};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{self, BufRead};
 use std::net::Ipv4Addr;
 
@@ -62,6 +62,10 @@ fn main() {
     let mut sec_graph = SecurityGraph::new();
     let mut tracker = TrustTracker::new();
     let mut host_deltas: HashMap<Ipv4Addr, HostStats> = HashMap::new();
+    // (src, dst) pairs touched since the last TICK -> timestamp of the last event seen for that pair.
+    // Edges are rebuilt once per TICK in a single FlowTable pass instead of once per EVENT
+    // (identical results unless the FlowTable capacity forces mid-window evictions).
+    let mut dirty_pairs: BTreeMap<(u32, u32), u64> = BTreeMap::new();
 
     for line_res in stdin.lock().lines() {
         let line = match line_res {
@@ -78,6 +82,7 @@ fn main() {
                 sec_graph = SecurityGraph::new();
                 tracker = TrustTracker::new();
                 host_deltas.clear();
+                dirty_pairs.clear();
             }
             "STATS" if parts.len() >= 10 => {
                 let ip = Ipv4Addr::from(parse_ip(parts[1]));
@@ -109,31 +114,39 @@ fn main() {
                 sec_graph.add_node(GraphNode { host_ip: src_ip, trust_score: 100, risk_level: 0 });
                 sec_graph.add_node(GraphNode { host_ip: dst_ip, trust_score: 100, risk_level: 0 });
 
-                let mut flow_count = 0u32;
-                let mut uports = BTreeSet::new();
-                let mut pkts = 0u64;
-                let mut tot_bytes = 0u64;
-                for (fk, fs) in flow_table.iter() {
-                    if fk.src_ip == src_ip && fk.dst_ip == dst_ip {
-                        flow_count += 1;
-                        uports.insert(fk.dst_port);
-                        pkts += fs.packets;
-                        tot_bytes += fs.bytes;
-                    }
-                }
-                sec_graph.update_edge(GraphEdge {
-                    src_ip,
-                    dst_ip,
-                    packet_count: pkts,
-                    byte_count: tot_bytes,
-                    flow_count,
-                    unique_ports: uports.len() as u32,
-                    edge_risk: 0.0,
-                    last_seen: ts_ns,
-                });
+                dirty_pairs.insert((src_ip, dst_ip), ts_ns);
             }
             "TICK" if parts.len() >= 2 => {
                 let ts_ns: u64 = parts[1].parse().unwrap_or(0);
+                if !dirty_pairs.is_empty() {
+                    // (flow_count, unique dst ports, packets, bytes) per dirty (src, dst) pair.
+                    let mut agg: HashMap<(u32, u32), (u32, BTreeSet<u16>, u64, u64)> = HashMap::new();
+                    for (fk, fs) in flow_table.iter() {
+                        let pair = (fk.src_ip, fk.dst_ip);
+                        if dirty_pairs.contains_key(&pair) {
+                            let e = agg.entry(pair).or_insert_with(|| (0, BTreeSet::new(), 0, 0));
+                            e.0 += 1;
+                            e.1.insert(fk.dst_port);
+                            e.2 += fs.packets;
+                            e.3 += fs.bytes;
+                        }
+                    }
+                    for (&(src_ip, dst_ip), &last_ts) in &dirty_pairs {
+                        let (flow_count, uports, pkts, tot_bytes) =
+                            agg.remove(&(src_ip, dst_ip)).unwrap_or((0, BTreeSet::new(), 0, 0));
+                        sec_graph.update_edge(GraphEdge {
+                            src_ip,
+                            dst_ip,
+                            packet_count: pkts,
+                            byte_count: tot_bytes,
+                            flow_count,
+                            unique_ports: uports.len() as u32,
+                            edge_risk: 0.0,
+                            last_seen: last_ts,
+                        });
+                    }
+                    dirty_pairs.clear();
+                }
                 let _ = flow_table.expire(ts_ns);
                 let _ = sec_graph.remove_expired_edges(ts_ns, 30_000_000_000);
 

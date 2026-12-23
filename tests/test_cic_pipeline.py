@@ -1,0 +1,130 @@
+"""End-to-end check of pcap_to_replay + run_cic_eval on a synthetic CIC-style capture.
+
+Builds a 60 s PCAP with one benign web client and one SYN port-scanner, writes a
+CICFlowMeter-format label CSV whose timestamps are in UTC-3 local time (as in
+CIC-IDS2017), and asserts that the clock offset is recovered, the scan is detected,
+and the benign client is not flagged.
+"""
+
+import contextlib
+import csv
+import io
+import os
+import struct
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pcap_to_replay as p2r  # noqa: E402
+import run_cic_eval as cic  # noqa: E402
+
+BASE = datetime(2017, 7, 7, 17, 0, 0, tzinfo=timezone.utc)  # 14:00 local (UTC-3)
+BENIGN, SCANNER, VICTIM, WEB = "192.168.10.5", "172.16.0.1", "192.168.10.50", "93.184.216.34"
+
+
+def _ip(a):
+    return bytes(int(x) for x in a.split("."))
+
+
+def _csum(b):
+    if len(b) % 2:
+        b += b"\0"
+    s = sum(struct.unpack(f"!{len(b)//2}H", b))
+    s = (s >> 16) + (s & 0xFFFF)
+    return (~(s + (s >> 16))) & 0xFFFF
+
+
+def frame(src, dst, sport, dport, flags, payload=b""):
+    tcp = struct.pack("!HHIIBBHHH", sport, dport, 1, 0, 5 << 4, flags, 65535, 0, 0) + payload
+    tot = 20 + len(tcp)
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, tot, 1, 0, 64, 6, 0, _ip(src), _ip(dst))
+    ip = ip[:10] + struct.pack("!H", _csum(ip)) + ip[12:]
+    return b"\x00\x11\x22\x33\x44\x55" + b"\x66\x77\x88\x99\xaa\xbb" + b"\x08\x00" + ip + tcp
+
+
+def write_pcap(path, packets):
+    with open(path, "wb") as f:
+        f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        for ts, data in sorted(packets, key=lambda p: p[0]):
+            sec = int(ts)
+            usec = int(round((ts - sec) * 1e6))
+            f.write(struct.pack("<IIII", sec, usec, len(data), len(data)) + data)
+
+
+def build_capture(tmp):
+    t0 = BASE.timestamp()
+    pkts, rows = [], []
+    local = lambda t: (datetime.fromtimestamp(t, timezone.utc) - timedelta(hours=3)).strftime("%d/%m/%Y %H:%M:%S")
+    # Benign client: one HTTP request/response exchange per second for 60 s.
+    for i in range(60):
+        t, sp = t0 + i, 40000 + i
+        pkts += [(t, frame(BENIGN, WEB, sp, 80, 0x02)), (t + 0.01, frame(WEB, BENIGN, 80, sp, 0x12)),
+                 (t + 0.02, frame(BENIGN, WEB, sp, 80, 0x10))]
+        pkts += [(t + 0.03 + k * 0.001, frame(BENIGN, WEB, sp, 80, 0x18, b"x" * 200)) for k in range(5)]
+        pkts += [(t + 0.20, frame(BENIGN, WEB, sp, 80, 0x11))]
+        rows.append((BENIGN, sp, WEB, 80, local(t), 200_000, "BENIGN"))
+    # Port scan: 200 SYNs per second to distinct ports between t=20 s and t=30 s.
+    port = 1
+    for i in range(20, 30):
+        for k in range(200):
+            t = t0 + i + k / 200.0
+            pkts.append((t, frame(SCANNER, VICTIM, 55555, port, 0x02)))
+            pkts.append((t + 0.0005, frame(VICTIM, SCANNER, port, 55555, 0x14)))
+            rows.append((SCANNER, 55555, VICTIM, port, local(t), 500, "PortScan"))
+            port += 1
+    pcap = Path(tmp) / "synthetic.pcap"
+    write_pcap(pcap, pkts)
+    csv_path = Path(tmp) / "synthetic.pcap_ISCX.csv"
+    with open(csv_path, "w") as f:
+        f.write("Flow ID, Source IP, Source Port, Destination IP, Destination Port, Protocol, Timestamp, Flow Duration, Label\n")
+        for src, sp, dst, dp, ts, dur, lab in rows:
+            f.write(f"{src}-{dst}-{sp}-{dp}-6,{src},{sp},{dst},{dp},6,{ts},{dur},{lab}\n")
+    return pcap, csv_path
+
+
+@unittest.skipUnless(cic.REPLAY_BIN.exists(), "adg-replay not built")
+class TestCicPipeline(unittest.TestCase):
+    def test_converter_counts_match_xdp_semantics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pcap, _ = build_capture(tmp)
+            out = io.StringIO()
+            summary = p2r.convert([pcap], p2r.Monitor(["192.168.10.0/24", "172.16.0.1/32"]), out)
+            lines = out.getvalue().splitlines()
+            self.assertEqual(lines[0], "RESET")
+            self.assertEqual(summary["monitored_hosts"], 3)  # benign, scanner, victim (RST replies)
+            # Victim replies with RST|ACK: counted as TCP, never as pure SYN.
+            victim = [l.split() for l in lines if l.startswith(f"STATS {VICTIM} ")]
+            self.assertTrue(victim and all(int(v[7]) == 0 for v in victim))
+            # Benign client: SYN+ACK from the server is not counted as the client's SYN.
+            benign = [l.split() for l in lines if l.startswith(f"STATS {BENIGN} ") and int(l.split()[2])]
+            self.assertTrue(all(int(b[7]) <= 2 for b in benign))
+            # Every TICK is preceded by STATS for every seen monitored host (zeros when idle).
+            self.assertEqual(sum(l.startswith("TICK") for l in lines), summary["windows"])
+
+    def test_end_to_end_alignment_and_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pcap, csv_path = build_capture(tmp)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                summary = cic.main(["--pcap", str(pcap), "--labels", str(csv_path), "--name", "unittest",
+                                    "--out-dir", str(Path(tmp) / "out")])
+            self.assertEqual(summary["clock_alignment"]["offset_hours"], -3)
+            self.assertFalse(summary["clock_alignment"]["pm_fix"])
+            ep = summary["episodes"]["adg"]["PortScan"]
+            self.assertEqual((ep["episodes"], ep["detected"]), (1, 1))
+            adg = summary["detectors"]["adg"]
+            self.assertGreater(adg["tpr_pct"], 50.0)
+            rows = list(csv.DictReader(open(Path(tmp) / "out" / "host_windows.csv")))
+            # The benign client never leaves ALLOW.
+            self.assertTrue(all(r["action"] == "ALLOW" for r in rows if r["ip"] == BENIGN))
+            # Known behaviour: the scan victim's RST replies raise its noisy-OR failure
+            # risk, so it is escalated to MIRROR (never DROP/REDIRECT) while being scanned.
+            victim = {r["action"] for r in rows if r["ip"] == VICTIM}
+            self.assertLessEqual(victim, {"ALLOW", "MIRROR"})
+            self.assertEqual(adg["fpr_by_action_pct"]["DROP"], 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
