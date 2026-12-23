@@ -18,6 +18,10 @@ struct Opt {
     /// Heartbeat file the SDN controller uses to validate HOST_TRUST / HOST_RISK freshness.
     #[clap(long, default_value = heartbeat::DEFAULT_HEARTBEAT_PATH)]
     heartbeat_path: std::path::PathBuf,
+    /// XDP attach mode: auto (kernel default, native when the driver supports it),
+    /// drv (require native/driver mode), or skb (generic mode). Used by the overhead benchmark.
+    #[clap(long, default_value = "auto", value_parser = ["auto", "drv", "skb"])]
+    xdp_mode: String,
 }
 
 mod heartbeat;
@@ -126,11 +130,16 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let Opt { iface, heartbeat_path } = opt;
+    let Opt { iface, heartbeat_path, xdp_mode } = opt;
+    let xdp_flags = match xdp_mode.as_str() {
+        "drv" => XdpFlags::DRV_MODE,
+        "skb" => XdpFlags::SKB_MODE,
+        _ => XdpFlags::default(),
+    };
     let program: &mut Xdp = ebpf.program_mut("adg_xdp").unwrap().try_into()?;
     program.load()?;
-    program.attach(&iface, XdpFlags::default())
-        .context("failed to attach the XDP program with default flags - try changing XdpFlags::default() to XdpFlags::SKB_MODE")?;
+    program.attach(&iface, xdp_flags)
+        .with_context(|| format!("failed to attach the XDP program in '{xdp_mode}' mode - try --xdp-mode skb"))?;
 
     let mut host_stats: HashMap<_, u32, HostStats> =
         HashMap::try_from(ebpf.take_map("HOST_STATS").ok_or_else(|| anyhow::anyhow!("HOST_STATS map not found"))?)?;
