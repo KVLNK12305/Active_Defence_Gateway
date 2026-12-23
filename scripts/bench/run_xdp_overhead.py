@@ -9,7 +9,8 @@ between two network namespaces (no Mininet, OVS, or controller in the path):
   B  XDP_PASS, native (xdpdrv)    cost of *any* native XDP program on veth
   C  adg-xdp, native (xdpdrv)     ADG per-packet parsing/map updates on top of B
   D  adg-xdp, generic (xdpgeneric) native vs generic attach
-  E  no XDP, GRO disabled on rx   tests whether lost GRO aggregation explains B/C
+  E  no XDP, rx GRO flipped       GRO set opposite to the veth default (recorded), to test
+                                  whether the GRO/NAPI receive path explains B/C
 
 Workloads (iperf2): TCP 1 stream, TCP 4 streams, and UDP 64-byte packets (packet rate
 measured from rx_packets on the XDP interface; a single iperf2 UDP sender is
@@ -57,7 +58,7 @@ ARMS = {
     "B_xdp_pass_drv": "XDP_PASS, native",
     "C_adg_drv": "adg-xdp, native",
     "D_adg_skb": "adg-xdp, generic",
-    "E_no_xdp_gro_off": "No XDP, GRO off",
+    "E_no_xdp_gro_off": "No XDP, GRO flipped",
 }
 # Two-sided 95% t critical values for small n (df = n - 1).
 T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306,
@@ -87,6 +88,14 @@ def setup_topology():
         nsx(ns, f"ip link set {ifc} up")
         nsx(ns, "ip link set lo up")
     nsx(NS_TX, f"ping -c 2 -W 1 {IP_RX}")
+
+
+GRO_DEFAULT = {"rx": "off"}
+
+
+def record_gro_default():
+    m = re.search(r"^generic-receive-offload: (on|off)", nsx(NS_RX, f"ethtool -k {IF_RX}").stdout, re.M)
+    GRO_DEFAULT["rx"] = m.group(1) if m else "off"
 
 
 def teardown_topology():
@@ -120,20 +129,27 @@ class Arm:
 
     def __enter__(self):
         if self.name == "E_no_xdp_gro_off":
-            nsx(NS_RX, f"ethtool -K {IF_RX} gro off")
+            flipped = "on" if GRO_DEFAULT["rx"] == "off" else "off"
+            nsx(NS_RX, f"ethtool -K {IF_RX} gro {flipped}")
         elif self.name == "B_xdp_pass_drv":
             nsx(NS_RX, f"ip link set dev {IF_RX} xdpdrv obj {self.pass_obj} sec xdp")
         elif self.name in ("C_adg_drv", "D_adg_skb"):
             mode = "drv" if self.name == "C_adg_drv" else "skb"
             self.log = open(self.tmp / f"adg_{mode}.log", "ab")
+            # `ip netns exec` gives each command a private mount namespace with a fresh
+            # /sys and no bpffs, and adg-xdp refuses to pin its maps without one. Mount a
+            # private bpffs there: the host's /sys/fs/bpf pins are left untouched.
+            daemon_cmd = (f"mount -t bpf bpf /sys/fs/bpf && exec {ADG_BIN} --iface {IF_RX} "
+                          f"--xdp-mode {mode} --heartbeat-path {self.tmp / 'heartbeat.json'}")
             self.daemon = subprocess.Popen(
-                ["ip", "netns", "exec", NS_RX, str(ADG_BIN), "--iface", IF_RX, "--xdp-mode", mode,
-                 "--heartbeat-path", str(self.tmp / "heartbeat.json")],
+                ["ip", "netns", "exec", NS_RX, "sh", "-c", daemon_cmd],
                 stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
             deadline = time.time() + 15
             while attach_mode() == "none":
                 if self.daemon.poll() is not None or time.time() > deadline:
-                    raise RuntimeError(f"adg-xdp failed to attach in {mode} mode; see {self.log.name}")
+                    self.log.flush()
+                    tail = Path(self.log.name).read_text(errors="replace")[-2000:]
+                    raise RuntimeError(f"adg-xdp failed to attach in {mode} mode; daemon log:\n{tail}")
                 time.sleep(0.2)
             time.sleep(1.0)  # let the daemon finish map pinning and its first poll cycle
         self.mode = attach_mode()
@@ -154,16 +170,18 @@ class Arm:
             return None
 
     def __exit__(self, *exc):
-        if self.daemon:
+        if self.daemon and self.daemon.poll() is None:
             try:
                 os.killpg(self.daemon.pid, signal.SIGINT)
                 self.daemon.wait(timeout=10)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 os.killpg(self.daemon.pid, signal.SIGKILL)
+        if self.log:
             self.log.close()
         nsx(NS_RX, f"ip link set dev {IF_RX} xdpgeneric off", check=False)
         nsx(NS_RX, f"ip link set dev {IF_RX} xdpdrv off", check=False)
-        nsx(NS_RX, f"ethtool -K {IF_RX} gro on", check=False)
+        # Restore the veth's original GRO state (recorded after setup), not a fixed "on".
+        nsx(NS_RX, f"ethtool -K {IF_RX} gro {GRO_DEFAULT['rx']}", check=False)
         if attach_mode() != "none":
             raise RuntimeError("XDP program still attached after arm teardown")
 
@@ -318,6 +336,8 @@ def main():
     servers = []
     try:
         setup_topology()
+        record_gro_default()
+        res["meta"]["rx_gro_default"] = GRO_DEFAULT["rx"]
         servers.append(subprocess.Popen(["ip", "netns", "exec", NS_RX, "iperf", "-s", "-p", str(TCP_PORT)],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         servers.append(subprocess.Popen(["ip", "netns", "exec", NS_RX, "iperf", "-s", "-u", "-p", str(UDP_PORT)],
