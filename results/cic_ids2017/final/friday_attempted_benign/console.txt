@@ -1,0 +1,13 @@
+
+host-windows: {'total': 80636, 'attack': 1638, 'benign': 78998}
+  adg                          TPR= 38.28%  FPR=  3.484%  F1=0.2500  AUC=0.7696
+  packet_rate_ge50             TPR= 46.46%  FPR= 12.940%  F1=0.1206  AUC=0.7235
+  ovs_flow_counter_ge0.35      TPR= 50.37%  FPR= 30.220%  F1=0.0627  AUC=0.6258
+  ADG FPR by action: {'DROP': 0.0, 'REDIRECT': 0.13, 'MIRROR': 3.353}
+
+episode detection (ADG vs packet-rate vs OVS flow-counter):
+  Botnet                            11/438 (  2.5%, median 1.56 s)   rate  11.4%   ovs  24.7%
+  DDoS                               1/1   (100.0%, median 38.2 s)   rate 100.0%   ovs 100.0%
+  Portscan                           8/12  ( 66.7%, median 1.69 s)   rate  33.3%   ovs  33.3%
+
+wrote /home/kushal/Projects/Active_Defence_Gateway/results/cic_ids2017/final/friday_attempted_benign

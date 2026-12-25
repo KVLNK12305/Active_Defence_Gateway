@@ -1,0 +1,26 @@
+{
+  "days": {
+    "friday": {
+      "role": "development",
+      "pcap": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/pcap/Friday-WorkingHours.pcap",
+      "pcap_bytes": 8839309056,
+      "labels": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/improved/friday.csv",
+      "first_packet_utc": "2017-07-07T11:59:39.599128+00:00",
+      "labels_first_flow_utc": "2017-07-07T11:59:50.315195+00:00",
+      "labels_last_flow_utc": "2017-07-07T20:02:40.977798+00:00",
+      "has_attack_labels": true,
+      "pcap_sha256": "beff0dcce1eebc9b2454582f4dc8ed0ba0112b2c619a710bf03af93147254cd0",
+      "postcheck_problems": [],
+      "run_utc": "2026-12-25T09:41:13+00:00",
+      "outputs": [
+        "results/cic_ids2017/final/friday/summary.json",
+        "results/cic_ids2017/final/friday_attempted_benign/summary.json"
+      ]
+    }
+  },
+  "code": {
+    "freeze_tag": "cic-holdout-freeze",
+    "freeze_commit": "92549f197a4c20290de8e2d73287a4798a429d8d",
+    "head_commit": "3a85eaad2a0667069958d476242ae960a4133b5f"
+  }
+}

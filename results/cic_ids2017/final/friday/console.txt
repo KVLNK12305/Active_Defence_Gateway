@@ -1,0 +1,16 @@
+
+host-windows: {'total': 80636, 'attack': 4233, 'benign': 76403}
+  adg                          TPR= 24.26%  FPR=  3.078%  F1=0.2698  AUC=0.6389
+  packet_rate_ge50             TPR= 20.95%  FPR= 13.214%  F1=0.1166  AUC=0.481
+  ovs_flow_counter_ge0.35      TPR= 28.21%  FPR= 30.763%  F1=0.0825  AUC=0.4371
+  adg_on_sflow_1in64           TPR= 10.28%  FPR=  2.624%  F1=0.1304  AUC=0.5779
+  adg_on_sflow_1in256          TPR=  9.43%  FPR=  1.533%  F1=0.1375  AUC=0.5754
+  adg_on_sflow_1in1024         TPR=  7.47%  FPR=  0.440%  F1=0.1294  AUC=0.5752
+  ADG FPR by action: {'DROP': 0.0, 'REDIRECT': 0.127, 'MIRROR': 2.951}
+
+episode detection (ADG vs packet-rate vs OVS flow-counter):
+  Botnet                           320/1901 ( 16.8%, median 1.51 s)   rate   7.1%   ovs  18.5%   sflow1:64   6.4%   sflow1:256   1.8%   sflow1:1024   0.5%
+  DDoS                               1/1   (100.0%, median 38.2 s)   rate 100.0%   ovs 100.0%   sflow1:64 100.0%   sflow1:256 100.0%   sflow1:1024 100.0%
+  Portscan                           8/12  ( 66.7%, median 1.69 s)   rate  33.3%   ovs  33.3%   sflow1:64  41.7%   sflow1:256  50.0%   sflow1:1024  33.3%
+
+wrote /home/kushal/Projects/Active_Defence_Gateway/results/cic_ids2017/final/friday
