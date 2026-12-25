@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - name: Install unit test dependencies
+        run: pip install os-ken==3.1.1 "eventlet>=0.33.0" "psutil>=5.9.0" "requests>=2.31.0"
+      # test_api, test_traffic and test_mininet_setup need a live network and root.
+      - name: Run unit tests
+        run: |
+          python -m unittest $(ls tests/test_*.py | grep -vE 'test_(api|traffic|mininet_setup)\.py$')
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: adg-xdp
+    env:
+      # Unit tests cover userspace logic only, so skip the eBPF build and the
+      # sudo runner set in .cargo/config.toml.
+      AYA_BUILD_SKIP: "1"
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: env
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked --lib -p adg-xdp -p adg-xdp-common
