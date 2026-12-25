@@ -49,6 +49,7 @@ import pcap_to_replay as p2r  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 REPLAY_BIN = ROOT / "adg-xdp" / "target" / "release" / "adg-replay"
 OUT_ROOT = ROOT / "results" / "cic_ids2017"
+TCP_FLOOR = 20  # ADG's N_tcp sample floor (pr::MIN_TCP_SAMPLES_FOR_SYN_RATIO)
 WINDOW_NS = p2r.WINDOW_NS
 # CIC-IDS2017 victim LAN and the firewall-NAT address that external attackers appear as.
 DEFAULT_MONITOR = "192.168.10.0/24,172.16.0.1/32"
@@ -65,13 +66,15 @@ TS_FORMATS = [
 
 
 # --------------------------------------------------------------------------- replay
-def run_replay(pcaps, monitor, windows_csv, sample_n=1, start_ns=None):
+def run_replay(pcaps, monitor, windows_csv, sample_n=1, start_ns=None, tune=None):
     if not REPLAY_BIN.exists():
         sys.exit(f"Missing {REPLAY_BIN}; run: cd adg-xdp && cargo build --release")
     env = dict(os.environ)
     for k in list(env):
         if k.startswith("ADG_TUNE_"):
-            del env[k]  # paper defaults only
+            del env[k]  # paper defaults unless --tune is given explicitly
+    for name, value in (tune or {}).items():
+        env[f"ADG_TUNE_{name}"] = value
     proc = subprocess.Popen([str(REPLAY_BIN), "--ablation", "full"], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, text=True, bufsize=1 << 20, env=env)
     results = {}
@@ -281,6 +284,8 @@ def main(argv=None):
     ap.add_argument("--pcap", nargs="+", type=Path, required=True)
     ap.add_argument("--labels", nargs="+", type=Path, required=True, help="CICFlowMeter CSV(s) with Source IP")
     ap.add_argument("--monitor", default=DEFAULT_MONITOR)
+    ap.add_argument("--tune", action="append", default=[], metavar="NAME=VALUE",
+                    help="diagnostic only: pass ADG_TUNE_NAME=VALUE to the scorer (recorded in summary.json)")
     ap.add_argument("--attempted", choices=("attack", "benign"), default="attack",
                     help='corrected-label "<attack> - Attempted" flows: fold into the attack, or treat as benign')
     ap.add_argument("--name", required=True, help="output folder under results/cic_ids2017/")
@@ -303,14 +308,17 @@ def main(argv=None):
 
     print(f"[1/4] replaying {', '.join(p.name for p in args.pcap)} through adg-replay ...", file=sys.stderr)
     windows_csv = out_dir / "windows.csv"
-    conv, results = run_replay(args.pcap, monitor, windows_csv)
+    tune = dict(kv.split("=", 1) for kv in args.tune)
+    if tune:
+        print(f"      DIAGNOSTIC: non-default scorer parameters {tune}", file=sys.stderr)
+    conv, results = run_replay(args.pcap, monitor, windows_csv, tune=tune)
     t0 = conv["t0_ns"]
     print(f"      {conv}", file=sys.stderr)
     sflow_rates = [int(x) for x in args.sflow.split(",") if x.strip()]
     sflow = {}
     for n in sflow_rates:
         print(f"      sFlow baseline 1:{n} ...", file=sys.stderr)
-        sconv, sres = run_replay(args.pcap, monitor, None, sample_n=n, start_ns=t0)
+        sconv, sres = run_replay(args.pcap, monitor, None, sample_n=n, start_ns=t0, tune=tune)
         if sconv["t0_ns"] != t0:
             sys.exit("internal error: sampled replay window grid differs from full replay")
         sflow[n] = (sconv, sres)
@@ -318,7 +326,7 @@ def main(argv=None):
     counters = {}
     with open(windows_csv) as f:
         for row in csv.DictReader(f):
-            counters[(row["src"], int(row["window"]))] = (int(row["packets"]), int(row["nflows"]))
+            counters[(row["src"], int(row["window"]))] = (int(row["packets"]), int(row["nflows"]), int(row["tcp"]))
     active = {k for k, v in counters.items() if v[0] > 0}
 
     print("[2/4] loading labels ...", file=sys.stderr)
@@ -352,12 +360,15 @@ def main(argv=None):
         labs = win_labels.get((ip, w))
         if not labs and (ip, w) in grace:
             continue
-        pkts, nflows = counters.get((ip, w), (0, 0))
-        if pkts == 0 and not labs and not args.include_idle:
+        pkts, nflows, tcp = counters.get((ip, w), (0, 0, 0))
+        # Score only windows in which the host sent traffic, attack and benign alike: a
+        # long labelled flow (e.g. one Heartbleed TLS session) otherwise contributes
+        # hundreds of silent "attack" windows that no traffic-based detector can see.
+        if pkts == 0 and not args.include_idle:
             continue
         ovs = min(1.0, max(nflows / 25.0, pkts / 800.0))
         recs.append({
-            "ip": ip, "w": w, "y": bool(labs), "labels": sorted(labs) if labs else [],
+            "ip": ip, "w": w, "y": bool(labs), "labels": sorted(labs) if labs else [], "tcp": tcp,
             "action": action, "adg_flag": action != "ALLOW",
             "adg_score": max((100 - trust) / 100.0, risk / 100.0),
             "rate_flag": pkts >= PKT_RATE_THRESH, "rate_score": float(pkts),
@@ -372,12 +383,32 @@ def main(argv=None):
     neg = [r for r in recs if not r["y"]]
     fpr_by_action = {a: round(100 * sum(1 for r in neg if r["action"] == a) / max(1, len(neg)), 3)
                      for a in ("DROP", "REDIRECT", "MIRROR")}
+    flag_keys = {"adg": "adg_flag", "packet_rate": "rate_flag", "ovs_flow_counter": "ovs_flag",
+                 **{f"adg_on_sflow_1in{n}": f"sflow{n}_flag" for n in sflow}}
+    # Attack windows per label, split by ADG's SYN-ratio sample floor (N_tcp >= 20).
+    by_label = {}
+    for lab in sorted({l for r in recs for l in r["labels"]}):
+        rows = [r for r in recs if lab in r["labels"]]
+        cell = {}
+        for part, sel in (("all", rows), ("tcp_ge_floor", [r for r in rows if r["tcp"] >= TCP_FLOOR]),
+                          ("tcp_below_floor", [r for r in rows if r["tcp"] < TCP_FLOOR])):
+            cell[part] = {"windows": len(sel), **{d: round(100 * sum(r[k] for r in sel) / len(sel), 1) if sel else None
+                                                  for d, k in flag_keys.items()}}
+        by_label[lab] = cell
+    fp_hosts = defaultdict(lambda: {"benign_windows": 0, "DROP": 0, "REDIRECT": 0, "MIRROR": 0})
+    for r in neg:
+        h = fp_hosts[r["ip"]]
+        h["benign_windows"] += 1
+        if r["action"] != "ALLOW":
+            h[r["action"]] += 1
+    fp_by_host = dict(sorted(fp_hosts.items(), key=lambda kv: -(kv[1]["MIRROR"] + kv[1]["REDIRECT"] + kv[1]["DROP"])))
     summary = {
         "pcaps": [p.name for p in args.pcap], "label_csvs": [p.name for p in args.labels],
         "monitor": args.monitor, "conversion": conv, "csv_label_counts": label_counts,
         "clock_alignment": {"offset_hours": offset_h, "pm_fix": pm_fix,
                             "candidates_top5": [{"hit": round(h, 4), "offset_h": o, "pm_fix": p}
                                                 for h, o, p in (align or [])[:5]]},
+        "non_default_tuning": tune,
         "grace_windows": args.grace_windows, "include_idle": args.include_idle, "attempted": args.attempted,
         "minute_resolution_attack_flows": sum(1 for f in flows if not f[4]),
         "host_windows": {"total": len(recs), "attack": len(recs) - len(neg), "benign": len(neg)},
@@ -390,6 +421,8 @@ def main(argv=None):
                                         "sampled_packets": sflow[n][0]["sampled_packets"]}
                for n in sflow},
         },
+        "attack_windows_by_label_pct_flagged": by_label,
+        "adg_false_positives_by_host": fp_by_host,
         "episodes": {
             "adg": episode_metrics(episodes, by_key, t0, "adg_flag"),
             "packet_rate": episode_metrics(episodes, by_key, t0, "rate_flag"),

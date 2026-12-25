@@ -1,0 +1,464 @@
+{
+  "pcaps": [
+    "Wednesday-workingHours.pcap"
+  ],
+  "label_csvs": [
+    "wednesday.csv"
+  ],
+  "monitor": "192.168.10.0/24,172.16.0.1/32",
+  "conversion": {
+    "packets": 13788878,
+    "ipv4_packets": 13705555,
+    "flow_events": 1393008,
+    "reordered_packets": 0,
+    "windows": 15229,
+    "t0_ns": 1499254962000000000,
+    "monitored_hosts": 15,
+    "sample_n": 1,
+    "sampled_packets": 13788878
+  },
+  "csv_label_counts": {
+    "BENIGN": 319120,
+    "DoS Slowloris": 3859,
+    "DoS Slowloris - Attempted": 1847,
+    "DoS Slowhttptest": 1740,
+    "DoS Slowhttptest - Attempted": 3368,
+    "DoS Hulk": 158468,
+    "DoS Hulk - Attempted": 581,
+    "DoS GoldenEye": 7567,
+    "Heartbleed": 11,
+    "DoS GoldenEye - Attempted": 80
+  },
+  "clock_alignment": {
+    "offset_hours": 0,
+    "pm_fix": false,
+    "candidates_top5": [
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": false
+      },
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.9657,
+        "offset_h": -3,
+        "pm_fix": false
+      },
+      {
+        "hit": 0.9657,
+        "offset_h": -3,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.7306,
+        "offset_h": 1,
+        "pm_fix": false
+      }
+    ]
+  },
+  "grace_windows": 0,
+  "include_idle": false,
+  "attempted": "benign",
+  "minute_resolution_attack_flows": 0,
+  "host_windows": {
+    "total": 92781,
+    "attack": 2333,
+    "benign": 90448
+  },
+  "detectors": {
+    "adg": {
+      "tp": 1000,
+      "fp": 7920,
+      "tn": 82528,
+      "fn": 1333,
+      "tpr_pct": 42.86,
+      "fpr_pct": 8.756,
+      "precision_pct": 11.21,
+      "f1": 0.1777,
+      "roc_auc": 0.641,
+      "fpr_by_action_pct": {
+        "DROP": 0.0,
+        "REDIRECT": 0.266,
+        "MIRROR": 8.49
+      }
+    },
+    "packet_rate_ge50": {
+      "tp": 918,
+      "fp": 11644,
+      "tn": 78804,
+      "fn": 1415,
+      "tpr_pct": 39.35,
+      "fpr_pct": 12.874,
+      "precision_pct": 7.31,
+      "f1": 0.1233,
+      "roc_auc": 0.8029
+    },
+    "ovs_flow_counter_ge0.35": {
+      "tp": 1275,
+      "fp": 27478,
+      "tn": 62970,
+      "fn": 1058,
+      "tpr_pct": 54.65,
+      "fpr_pct": 30.38,
+      "precision_pct": 4.43,
+      "f1": 0.082,
+      "roc_auc": 0.6567
+    }
+  },
+  "attack_windows_by_label_pct_flagged": {
+    "DoS GoldenEye": {
+      "all": {
+        "windows": 224,
+        "adg": 14.7,
+        "packet_rate": 83.0,
+        "ovs_flow_counter": 91.1
+      },
+      "tcp_ge_floor": {
+        "windows": 202,
+        "adg": 15.8,
+        "packet_rate": 92.1,
+        "ovs_flow_counter": 99.0
+      },
+      "tcp_below_floor": {
+        "windows": 22,
+        "adg": 4.5,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 18.2
+      }
+    },
+    "DoS Hulk": {
+      "all": {
+        "windows": 370,
+        "adg": 99.2,
+        "packet_rate": 52.2,
+        "ovs_flow_counter": 53.8
+      },
+      "tcp_ge_floor": {
+        "windows": 201,
+        "adg": 99.5,
+        "packet_rate": 96.0,
+        "ovs_flow_counter": 97.0
+      },
+      "tcp_below_floor": {
+        "windows": 169,
+        "adg": 98.8,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 2.4
+      }
+    },
+    "DoS Slowhttptest": {
+      "all": {
+        "windows": 463,
+        "adg": 37.6,
+        "packet_rate": 17.5,
+        "ovs_flow_counter": 49.2
+      },
+      "tcp_ge_floor": {
+        "windows": 170,
+        "adg": 58.8,
+        "packet_rate": 47.6,
+        "ovs_flow_counter": 90.6
+      },
+      "tcp_below_floor": {
+        "windows": 293,
+        "adg": 25.3,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 25.3
+      }
+    },
+    "DoS Slowloris": {
+      "all": {
+        "windows": 663,
+        "adg": 64.3,
+        "packet_rate": 68.8,
+        "ovs_flow_counter": 97.1
+      },
+      "tcp_ge_floor": {
+        "windows": 641,
+        "adg": 64.7,
+        "packet_rate": 71.1,
+        "ovs_flow_counter": 99.8
+      },
+      "tcp_below_floor": {
+        "windows": 22,
+        "adg": 50.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 18.2
+      }
+    },
+    "Heartbleed": {
+      "all": {
+        "windows": 613,
+        "adg": 0.0,
+        "packet_rate": 0.3,
+        "ovs_flow_counter": 0.0
+      },
+      "tcp_ge_floor": {
+        "windows": 612,
+        "adg": 0.0,
+        "packet_rate": 0.3,
+        "ovs_flow_counter": 0.0
+      },
+      "tcp_below_floor": {
+        "windows": 1,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      }
+    }
+  },
+  "adg_false_positives_by_host": {
+    "172.16.0.1": {
+      "benign_windows": 2468,
+      "DROP": 0,
+      "REDIRECT": 2,
+      "MIRROR": 2205
+    },
+    "192.168.10.3": {
+      "benign_windows": 9428,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 1476
+    },
+    "192.168.10.50": {
+      "benign_windows": 4318,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 936
+    },
+    "192.168.10.12": {
+      "benign_windows": 6818,
+      "DROP": 0,
+      "REDIRECT": 23,
+      "MIRROR": 525
+    },
+    "192.168.10.19": {
+      "benign_windows": 6571,
+      "DROP": 0,
+      "REDIRECT": 95,
+      "MIRROR": 447
+    },
+    "192.168.10.16": {
+      "benign_windows": 6246,
+      "DROP": 0,
+      "REDIRECT": 6,
+      "MIRROR": 441
+    },
+    "192.168.10.17": {
+      "benign_windows": 6971,
+      "DROP": 0,
+      "REDIRECT": 4,
+      "MIRROR": 363
+    },
+    "192.168.10.5": {
+      "benign_windows": 4554,
+      "DROP": 0,
+      "REDIRECT": 21,
+      "MIRROR": 328
+    },
+    "192.168.10.51": {
+      "benign_windows": 8463,
+      "DROP": 0,
+      "REDIRECT": 9,
+      "MIRROR": 231
+    },
+    "192.168.10.14": {
+      "benign_windows": 6649,
+      "DROP": 0,
+      "REDIRECT": 15,
+      "MIRROR": 188
+    },
+    "192.168.10.9": {
+      "benign_windows": 6593,
+      "DROP": 0,
+      "REDIRECT": 14,
+      "MIRROR": 163
+    },
+    "192.168.10.25": {
+      "benign_windows": 2277,
+      "DROP": 0,
+      "REDIRECT": 1,
+      "MIRROR": 167
+    },
+    "192.168.10.8": {
+      "benign_windows": 6751,
+      "DROP": 0,
+      "REDIRECT": 28,
+      "MIRROR": 134
+    },
+    "192.168.10.15": {
+      "benign_windows": 5682,
+      "DROP": 0,
+      "REDIRECT": 23,
+      "MIRROR": 75
+    },
+    "192.168.10.1": {
+      "benign_windows": 6659,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    }
+  },
+  "episodes": {
+    "adg": {
+      "DoS GoldenEye": {
+        "episodes": 2,
+        "detected": 2,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          34.2,
+          100.0
+        ],
+        "median_latency_s": 1.04
+      },
+      "DoS Hulk": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 0.81
+      },
+      "DoS Slowhttptest": {
+        "episodes": 4,
+        "detected": 4,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          51.0,
+          100.0
+        ],
+        "median_latency_s": 0.56
+      },
+      "DoS Slowloris": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 1.46
+      },
+      "Heartbleed": {
+        "episodes": 1,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          79.3
+        ],
+        "median_latency_s": null
+      }
+    },
+    "packet_rate": {
+      "DoS GoldenEye": {
+        "episodes": 2,
+        "detected": 2,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          34.2,
+          100.0
+        ],
+        "median_latency_s": 1.04
+      },
+      "DoS Hulk": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 0.81
+      },
+      "DoS Slowhttptest": {
+        "episodes": 4,
+        "detected": 4,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          51.0,
+          100.0
+        ],
+        "median_latency_s": 9.32
+      },
+      "DoS Slowloris": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 1.46
+      },
+      "Heartbleed": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 920.35
+      }
+    },
+    "ovs_flow_counter": {
+      "DoS GoldenEye": {
+        "episodes": 2,
+        "detected": 2,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          34.2,
+          100.0
+        ],
+        "median_latency_s": 1.04
+      },
+      "DoS Hulk": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 0.81
+      },
+      "DoS Slowhttptest": {
+        "episodes": 4,
+        "detected": 4,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          51.0,
+          100.0
+        ],
+        "median_latency_s": 9.32
+      },
+      "DoS Slowloris": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 1.46
+      },
+      "Heartbleed": {
+        "episodes": 1,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          79.3
+        ],
+        "median_latency_s": null
+      }
+    }
+  }
+}
