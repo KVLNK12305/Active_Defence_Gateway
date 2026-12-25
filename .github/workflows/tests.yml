@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - name: Install unit test dependencies
+        run: pip install os-ken==3.1.1 "eventlet>=0.33.0" "psutil>=5.9.0" "requests>=2.31.0"
+      # test_api, test_traffic and test_mininet_setup need a live network and root.
+      - name: Run unit tests
+        run: |
+          python -m unittest $(ls tests/test_*.py | grep -vE 'test_(api|traffic|mininet_setup)\.py$')
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: adg-xdp
+    env:
+      # Unit tests cover userspace logic only, so skip the eBPF build and the
+      # sudo runner set in .cargo/config.toml.
+      AYA_BUILD_SKIP: "1"
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: env
+    steps:
+      - uses: actions/checkout@v7
+      # The eBPF crate's build script requires bpf-linker on PATH, even when the
+      # eBPF build itself is skipped.
+      - name: Install bpf-linker
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: v0.13.0
+          ARCHIVE: bpf-linker-x86_64-unknown-linux-musl.tar.zst
+          SHA256: 0e9b2b30f68898177f1cb6f0ecbfa909a82479473a49a0ef66529fd088e3e410
+        run: |
+          curl -fsSLO "https://github.com/aya-rs/bpf-linker/releases/download/$VERSION/$ARCHIVE"
+          echo "$SHA256  $ARCHIVE" | sha256sum -c
+          mkdir -p "$HOME/.local/bin"
+          tar --zstd -xf "$ARCHIVE" -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked --lib -p adg-xdp -p adg-xdp-common

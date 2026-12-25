@@ -1,8 +1,10 @@
 # **Active Defense Gateway (ADG): Proactive Network Camouflage and Deception in Software-Defined Infrastructures**
 
+[![Tests](https://github.com/KVLNK12305/Active_Defence_Gateway/actions/workflows/tests.yml/badge.svg)](https://github.com/KVLNK12305/Active_Defence_Gateway/actions/workflows/tests.yml)
+
 ## **Project Status: Phase 3 Completed (Active Deception & Moving Target Defense)**
 
-The Active Defense Gateway has successfully completed **Phase 3: Active Deception** on top of Phase 1 (Intelligent Trust-Based SDN), Phase 1.5 (Live Network Intelligence), and Phase 2 (Multi-controller High Availability). ADG dynamically misdirects suspicious traffic to honeypots and tarpits, altering adversary reconnaissance at wire speed.
+The Active Defense Gateway has successfully completed **Phase 3: Active Deception** on top of Phase 1 (Intelligent Trust-Based SDN), Phase 1.5 (Live Network Intelligence), and Phase 2 (Multi-controller High Availability). ADG dynamically misdirects suspicious traffic to honeypots and tarpits, altering what attackers learn during reconnaissance.
 
 ### **Phase 3 Accomplishments**
 - **Transparent Two-Way OpenFlow Redirection:** 
@@ -45,7 +47,7 @@ Internal reconnaissance is the foundational phase of the cyber kill chain. Attac
 
 Current security solutions fail to address the simultaneous requirements for high-speed packet processing and deep architectural intelligence. Legacy firewalls operate with high performance but lack contextual awareness. Standard responses like "dropping" traffic are binary and provide zero intelligence to the defender.
 
-There is a critical need for a system that can actively deceive attackers at wire speed, invalidating their reconnaissance data and disrupting the lateral movement process. This project proposes an Active Defense Gateway (ADG) that utilizes Software-Defined Networking (SDN) and kernel-resident eBPF programs to implement "Cognitive Network Camouflage."
+There is a critical need for a system that can actively deceive attackers, invalidating their reconnaissance data and disrupting the lateral movement process. This project proposes an Active Defense Gateway (ADG) that utilizes Software-Defined Networking (SDN) and kernel-resident eBPF programs to implement "Cognitive Network Camouflage."
 
 ## **2. Architecture Overview**
 
@@ -53,7 +55,7 @@ There is a critical need for a system that can actively deceive attackers at wir
 
 ### **2.1 The Three-Plane Security Model**
 
-* **Observation Plane (eBPF/XDP):** Sitting directly on the Network Interface Card (NIC), this Rust-based eBPF program parses packet headers (including IPv4 fragmentation flags) at wire speed. It maintains a `HOST_STATS` map tracking granular behaviors like SYN ratios and fragment counts.
+* **Observation Plane (eBPF/XDP):** Attached to the network interface through XDP, this Rust-based eBPF program parses packet headers (including IPv4 fragmentation flags) and passes every packet on unchanged. It maintains a `HOST_STATS` map tracking granular behaviors like SYN ratios and fragment counts.
 * **Control Plane (Rust Userspace):** The "Trust Engine" reads the telemetry, builds a `HostProfile`, and calculates a `TrustScore` (0-100). This score is pinned to a global eBPF map (`/sys/fs/bpf/HOST_TRUST`).
 * **Enforcement Plane (SDN Controller):** The Python-based `OS-Ken` controller reads the pinned trust and risk maps via `ctypes`. A stateless `PolicyEngine` determines the action (`ALLOW`, `MIRROR`, `DROP`), and a `FlowInstaller` pushes OpenFlow rules to the switches. The XDP program only observes (`XDP_PASS`); all enforcement happens in Open vSwitch.
 
