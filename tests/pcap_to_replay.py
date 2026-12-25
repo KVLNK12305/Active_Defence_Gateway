@@ -2,7 +2,7 @@
 """
 pcap_to_replay.py
 
-Streaming converter from a (possibly multi-GB) libpcap capture to the line protocol
+Streaming converter from a (possibly multi-GB) libpcap or pcapng capture to the line protocol
 consumed by `adg-replay` (RESET / EVENT / STATS / TICK).
 
 The per-packet semantics mirror the kernel program in adg-xdp-ebpf/src/main.rs:
@@ -40,6 +40,7 @@ PCAP_MAGICS = {
     b"\xa1\xb2\x3c\x4d": (">", True),
 }
 LINKTYPE_ETHERNET = 1
+PCAPNG_SHB = b"\x0a\x0d\x0d\x0a"
 
 
 class Monitor:
@@ -57,31 +58,102 @@ class Monitor:
 
 
 def read_packets(path):
-    """Yields (ts_ns, frame_bytes) from a classic libpcap file without loading it."""
+    """Yields (ts_ns, frame_bytes) from a classic libpcap or pcapng file without
+    loading it."""
     with open(path, "rb", buffering=1 << 22) as f:
-        gh = f.read(24)
-        if len(gh) < 24:
-            raise ValueError(f"{path}: truncated pcap header")
-        if gh[:4] == b"\x0a\x0d\x0d\x0a":
-            raise ValueError(f"{path}: pcapng is not supported; convert with: editcap -F pcap in.pcapng out.pcap")
-        if gh[:4] not in PCAP_MAGICS:
-            raise ValueError(f"{path}: not a libpcap file")
-        endian, nano = PCAP_MAGICS[gh[:4]]
-        linktype = struct.unpack(endian + "I", gh[20:24])[0] & 0x0FFFFFFF
-        if linktype != LINKTYPE_ETHERNET:
-            raise ValueError(f"{path}: linktype {linktype} unsupported (Ethernet only)")
-        rec = struct.Struct(endian + "IIII")
-        mult = 1 if nano else 1000
-        read = f.read
-        while True:
-            hdr = read(16)
-            if len(hdr) < 16:
-                return
-            ts_sec, ts_sub, incl_len, _orig = rec.unpack(hdr)
-            data = read(incl_len)
-            if len(data) < incl_len:
-                return
-            yield ts_sec * 1_000_000_000 + ts_sub * mult, data
+        magic = f.read(4)
+        f.seek(0)
+        if magic == PCAPNG_SHB:
+            yield from _read_pcapng(f, path)
+        else:
+            yield from _read_pcap(f, path)
+
+
+def _read_pcap(f, path):
+    gh = f.read(24)
+    if len(gh) < 24:
+        raise ValueError(f"{path}: truncated pcap header")
+    if gh[:4] not in PCAP_MAGICS:
+        raise ValueError(f"{path}: not a libpcap or pcapng file")
+    endian, nano = PCAP_MAGICS[gh[:4]]
+    linktype = struct.unpack(endian + "I", gh[20:24])[0] & 0x0FFFFFFF
+    if linktype != LINKTYPE_ETHERNET:
+        raise ValueError(f"{path}: linktype {linktype} unsupported (Ethernet only)")
+    rec = struct.Struct(endian + "IIII")
+    mult = 1 if nano else 1000
+    read = f.read
+    while True:
+        hdr = read(16)
+        if len(hdr) < 16:
+            return
+        ts_sec, ts_sub, incl_len, _orig = rec.unpack(hdr)
+        data = read(incl_len)
+        if len(data) < incl_len:
+            return
+        yield ts_sec * 1_000_000_000 + ts_sub * mult, data
+
+
+def _tsresol_to_ns(units, resol):
+    """Converts a pcapng timestamp in interface units to ns. resol is the if_tsresol
+    byte: MSB clear -> 10^-v s, MSB set -> 2^-v s."""
+    v = resol & 0x7F
+    if resol & 0x80:
+        return (units * 1_000_000_000) >> v
+    return units * 10 ** (9 - v) if v <= 9 else units // 10 ** (v - 9)
+
+
+def _read_pcapng(f, path):
+    read = f.read
+    endian = "<"
+    ifaces = []  # per section: (linktype, tsresol)
+    while True:
+        head = read(8)
+        if len(head) < 8:
+            return
+        if head[:4] == PCAPNG_SHB:
+            bom = read(4)
+            if bom == b"\x4d\x3c\x2b\x1a":
+                endian = "<"
+            elif bom == b"\x1a\x2b\x3c\x4d":
+                endian = ">"
+            else:
+                raise ValueError(f"{path}: bad pcapng byte-order magic")
+            total = struct.unpack(endian + "I", head[4:8])[0]
+            if total < 28:
+                raise ValueError(f"{path}: malformed pcapng section header")
+            read(total - 12)
+            ifaces = []
+            continue
+        btype, total = struct.unpack(endian + "II", head)
+        if total < 12 or total % 4:
+            raise ValueError(f"{path}: malformed pcapng block (type {btype}, length {total})")
+        body = read(total - 8)
+        if len(body) < total - 8:
+            return
+        body = body[:-4]  # trailing copy of the block length
+        if btype == 1:  # Interface Description Block
+            linktype = struct.unpack_from(endian + "H", body, 0)[0]
+            resol, off = 6, 8
+            while off + 4 <= len(body):
+                code, olen = struct.unpack_from(endian + "HH", body, off)
+                if code == 0:
+                    break
+                if code == 9 and olen >= 1:
+                    resol = body[off + 4]
+                off += 4 + ((olen + 3) & ~3)
+            ifaces.append((linktype, resol))
+        elif btype in (6, 2):  # Enhanced Packet Block, obsolete Packet Block
+            if btype == 6:
+                iface, ts_hi, ts_lo, caplen, _orig = struct.unpack_from(endian + "IIIII", body, 0)
+            else:
+                iface, _drops, ts_hi, ts_lo, caplen, _orig = struct.unpack_from(endian + "HHIIII", body, 0)
+            if iface >= len(ifaces):
+                raise ValueError(f"{path}: packet references undeclared interface {iface}")
+            linktype, resol = ifaces[iface]
+            if linktype != LINKTYPE_ETHERNET:
+                raise ValueError(f"{path}: interface {iface} linktype {linktype} unsupported (Ethernet only)")
+            yield _tsresol_to_ns((ts_hi << 32) | ts_lo, resol), body[20:20 + caplen]
+        # other blocks (name resolution, statistics, simple packets without timestamps) are skipped
 
 
 def convert(pcaps, monitor, out, windows_csv=None, start_ns=None, sample_n=1, seed=0):

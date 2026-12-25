@@ -54,6 +54,28 @@ def write_pcap(path, packets):
             f.write(struct.pack("<IIII", sec, usec, len(data), len(data)) + data)
 
 
+def write_pcapng(path, packets, endian="<", tsresol=None):
+    """Minimal pcapng writer: SHB, one Ethernet IDB (optional if_tsresol), a name
+    resolution block that readers must skip, then one EPB per packet."""
+    def block(btype, body):
+        body += b"\x00" * (-len(body) % 4)
+        n = len(body) + 12
+        return struct.pack(endian + "II", btype, n) + body + struct.pack(endian + "I", n)
+    units = 10 ** tsresol if tsresol is not None else 10 ** 6
+    with open(path, "wb") as f:
+        f.write(block(0x0A0D0D0A, struct.pack(endian + "IHHq", 0x1A2B3C4D, 1, 0, -1)))
+        opts = b""
+        if tsresol is not None:
+            opts = struct.pack(endian + "HH", 9, 1) + bytes([tsresol]) + b"\x00" * 3 + struct.pack(endian + "HH", 0, 0)
+        f.write(block(1, struct.pack(endian + "HHI", 1, 0, 65535) + opts))
+        f.write(block(4, struct.pack(endian + "HH", 0, 0)))
+        for ts, data in sorted(packets, key=lambda p: p[0]):
+            sec = int(ts)
+            usec = int(round((ts - sec) * 1e6))
+            t = sec * units + usec * units // 10 ** 6
+            f.write(block(6, struct.pack(endian + "IIIII", 0, t >> 32, t & 0xFFFFFFFF, len(data), len(data)) + data))
+
+
 def build_capture(tmp):
     t0 = BASE.timestamp()
     pkts, rows = [], []
@@ -77,6 +99,7 @@ def build_capture(tmp):
             port += 1
     pcap = Path(tmp) / "synthetic.pcap"
     write_pcap(pcap, pkts)
+    build_capture.packets = pkts
     csv_path = Path(tmp) / "synthetic.pcap_ISCX.csv"
     with open(csv_path, "w") as f:
         f.write("Flow ID, Source IP, Source Port, Destination IP, Destination Port, Protocol, Timestamp, Flow Duration, Label\n")
@@ -103,6 +126,24 @@ class TestCicPipeline(unittest.TestCase):
             self.assertTrue(all(int(b[7]) <= 2 for b in benign))
             # Every TICK is preceded by STATS for every seen monitored host (zeros when idle).
             self.assertEqual(sum(l.startswith("TICK") for l in lines), summary["windows"])
+
+    def test_pcapng_matches_pcap(self):
+        """The CIC-IDS2017 captures ship as pcapng: the reader must yield exactly the
+        same frames and timestamps as from classic pcap, for both byte orders and
+        microsecond (default) or nanosecond if_tsresol."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pcap, _ = build_capture(tmp)
+            ref = list(p2r.read_packets(pcap))
+            mon = p2r.Monitor(["192.168.10.0/24", "172.16.0.1/32"])
+            ref_out = io.StringIO()
+            p2r.convert([pcap], mon, ref_out)
+            for endian, resol in (("<", None), (">", None), ("<", 9)):
+                ng = Path(tmp) / f"syn_{'le' if endian == '<' else 'be'}_{resol}.pcapng"
+                write_pcapng(ng, build_capture.packets, endian, resol)
+                self.assertEqual(list(p2r.read_packets(ng)), ref, (endian, resol))
+                out = io.StringIO()
+                p2r.convert([ng], p2r.Monitor(["192.168.10.0/24", "172.16.0.1/32"]), out)
+                self.assertEqual(out.getvalue(), ref_out.getvalue(), (endian, resol))
 
     def test_end_to_end_alignment_and_detection(self):
         with tempfile.TemporaryDirectory() as tmp:
