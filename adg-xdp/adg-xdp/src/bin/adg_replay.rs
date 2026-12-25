@@ -105,7 +105,13 @@ fn main() {
                 let ts_ns: u64 = parts[9].parse().unwrap_or(0);
 
                 let key = FlowKey { src_ip, dst_ip, src_port, dst_port, protocol: 6 };
-                flow_table.insert_or_update(key, bytes, ts_ns, is_syn, is_rst, is_fin);
+                // Optional 11th field: the raw TCP flags byte, as the daemon receives it
+                // from the kernel (PCAP-derived traces). Without it (synthetic traces),
+                // a SYN is taken to be a connection initiation.
+                match parts.get(10).and_then(|f| f.parse::<u8>().ok()) {
+                    Some(flags) => flow_table.insert_or_update_flags(key, bytes, ts_ns, flags),
+                    None => flow_table.insert_or_update(key, bytes, ts_ns, is_syn, is_rst, is_fin),
+                };
                 sec_graph.add_node(GraphNode { host_ip: src_ip, trust_score: 100, risk_level: 0 });
                 sec_graph.add_node(GraphNode { host_ip: dst_ip, trust_score: 100, risk_level: 0 });
 

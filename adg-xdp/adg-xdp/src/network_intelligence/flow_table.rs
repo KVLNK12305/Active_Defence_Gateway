@@ -21,6 +21,10 @@ pub struct FlowStats {
     pub syn_packets: u64,
     pub rst_packets: u64,
     pub fin_packets: u64,
+    /// Connection initiations from this flow's source (SYN without ACK). A flow with
+    /// pure_syn_packets > 0 is one its source opened; this decides who a reset counts
+    /// against (see HostContextBuilder).
+    pub pure_syn_packets: u64,
 }
 
 pub struct FlowTable {
@@ -42,12 +46,36 @@ impl FlowTable {
         Self::new(DEFAULT_MAX_FLOWS, DEFAULT_FLOW_TIMEOUT_NS)
     }
 
+    /// Records one TCP control event from its raw flags byte (FIN 0x01, SYN 0x02,
+    /// RST 0x04, ACK 0x10), as carried by the kernel FlowEvent.
+    pub fn insert_or_update_flags(&mut self, key: FlowKey, pkt_bytes: u64, timestamp_ns: u64, tcp_flags: u8) -> bool {
+        let is_syn = tcp_flags & 0x02 != 0;
+        let is_pure_syn = is_syn && tcp_flags & 0x10 == 0;
+        self.update(key, pkt_bytes, timestamp_ns, is_syn, is_pure_syn, tcp_flags & 0x04 != 0, tcp_flags & 0x01 != 0)
+    }
+
+    /// Legacy entry point without the ACK bit: a SYN is taken to be a connection
+    /// initiation. Used by synthetic traces, which encode only initiator-side events.
     pub fn insert_or_update(
         &mut self,
         key: FlowKey,
         pkt_bytes: u64,
         timestamp_ns: u64,
         is_syn: bool,
+        is_rst: bool,
+        is_fin: bool,
+    ) -> bool {
+        self.update(key, pkt_bytes, timestamp_ns, is_syn, is_syn, is_rst, is_fin)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn update(
+        &mut self,
+        key: FlowKey,
+        pkt_bytes: u64,
+        timestamp_ns: u64,
+        is_syn: bool,
+        is_pure_syn: bool,
         is_rst: bool,
         is_fin: bool,
     ) -> bool {
@@ -64,6 +92,9 @@ impl FlowTable {
             }
             if is_fin {
                 stats.fin_packets += 1;
+            }
+            if is_pure_syn {
+                stats.pure_syn_packets += 1;
             }
             true
         } else {
@@ -84,6 +115,7 @@ impl FlowTable {
                 syn_packets: if is_syn { 1 } else { 0 },
                 rst_packets: if is_rst { 1 } else { 0 },
                 fin_packets: if is_fin { 1 } else { 0 },
+                pure_syn_packets: if is_pure_syn { 1 } else { 0 },
             };
             self.flows.insert(key, new_stats);
             true

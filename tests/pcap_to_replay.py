@@ -12,7 +12,8 @@ The per-packet semantics mirror the kernel program in adg-xdp-ebpf/src/main.rs:
   * TCP/UDP/ICMP counters follow ip.protocol;
   * syn_packets counts pure connection initiations (SYN && !ACK);
   * a FLOW_EVENT is emitted for every TCP frame with SYN, FIN, or RST set (SYN-ACK
-    included) whose 20-byte TCP header is present in the capture.
+    included) whose 20-byte TCP header is present in the capture; its last field is
+    the raw TCP flags byte, as the daemon receives it in the kernel FlowEvent.
 
 Window semantics mirror the daemon (adg-xdp/src/main.rs): every 2 s it scores every
 host present in HOST_STATS using the delta since the previous poll, so a host that
@@ -255,7 +256,7 @@ def convert(pcaps, monitor, out, windows_csv=None, start_ns=None, sample_n=1, se
                         events.append(
                             f"EVENT {src} {inet_ntoa(pkt[30:34])} {sport} {dport} "
                             f"{1 if flags & 0x02 else 0} {1 if flags & 0x04 else 0} {1 if flags & 0x01 else 0} "
-                            f"{tot_len} {ts}\n")
+                            f"{tot_len} {ts} {flags}\n")
                 if mon:
                     st[2] += 1
                     flows.setdefault(src, set()).add((pkt[30:34], 6, sport, dport))

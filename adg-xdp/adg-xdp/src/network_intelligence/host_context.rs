@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use super::flow_table::FlowTable;
+use super::flow_table::{FlowKey, FlowTable};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostNetworkContext {
@@ -32,7 +32,22 @@ impl HostContextBuilder {
                 dst_ips.insert(key.dst_ip);
                 dst_ports.insert(key.dst_port);
                 flow_count += 1;
-                rst_count += stats.rst_packets;
+                // Connection failures are attributed to the connection's initiator:
+                // resets in either direction of a connection this host opened (refused
+                // by the peer, or aborted by the host itself). Resets a host sends as a
+                // responder (a server refusing clients, a scan victim answering probes)
+                // do not count against it.
+                if stats.pure_syn_packets > 0 {
+                    let reverse = FlowKey {
+                        src_ip: key.dst_ip,
+                        dst_ip: key.src_ip,
+                        src_port: key.dst_port,
+                        dst_port: key.src_port,
+                        protocol: key.protocol,
+                    };
+                    rst_count += stats.rst_packets
+                        + flow_table.get(&reverse).map_or(0, |r| r.rst_packets);
+                }
                 total_bytes += stats.bytes;
                 total_packets += stats.packets;
 
@@ -191,5 +206,67 @@ mod tests {
         assert_eq!(ctx.flow_count, 1);
         assert_eq!(ctx.packets_per_second, 100.0 / 0.1); // 1000 PPS
         assert_eq!(ctx.min_packet_size, ctx.max_packet_size, "Uniform packet size");
+    }
+
+    // Raw TCP flag bytes as carried by the kernel FlowEvent.
+    const SYN: u8 = 0x02;
+    const SYN_ACK: u8 = 0x12;
+    const RST: u8 = 0x04;
+    const RST_ACK: u8 = 0x14;
+
+    fn key(src_ip: u32, src_port: u16, dst_ip: u32, dst_port: u16) -> FlowKey {
+        FlowKey { src_ip, dst_ip, src_port, dst_port, protocol: 6 }
+    }
+
+    #[test]
+    fn refused_connection_counts_against_initiator_not_responder() {
+        // Scanner S probes closed ports on victim V; V answers each SYN with RST|ACK.
+        let (s, v) = (0x0A000001, 0x0A000002);
+        let mut t = FlowTable::new(1000, 30_000_000_000);
+        for port in 1..=20u16 {
+            t.insert_or_update_flags(key(s, 40000, v, port), 60, 1, SYN);
+            t.insert_or_update_flags(key(v, port, s, 40000), 60, 2, RST_ACK);
+        }
+        assert_eq!(HostContextBuilder::build_for_host(s, &t, 1.0).rst_count, 20);
+        assert_eq!(HostContextBuilder::build_for_host(v, &t, 1.0).rst_count, 0,
+                   "a scan victim's resets must not count against it");
+    }
+
+    #[test]
+    fn server_refusing_clients_is_not_penalised_but_client_is() {
+        // Client C opens connections to server P, which accepts (SYN-ACK) and then resets.
+        let (c, p) = (0x0A000005, 0x0A000006);
+        let mut t = FlowTable::new(1000, 30_000_000_000);
+        for i in 0..10u16 {
+            t.insert_or_update_flags(key(c, 50000 + i, p, 443), 60, 1, SYN);
+            t.insert_or_update_flags(key(p, 443, c, 50000 + i), 60, 2, SYN_ACK);
+            t.insert_or_update_flags(key(p, 443, c, 50000 + i), 60, 3, RST);
+        }
+        assert_eq!(HostContextBuilder::build_for_host(p, &t, 1.0).rst_count, 0,
+                   "SYN-ACK is not a connection initiation");
+        assert_eq!(HostContextBuilder::build_for_host(c, &t, 1.0).rst_count, 10);
+    }
+
+    #[test]
+    fn initiator_aborting_its_own_connection_counts() {
+        // Half-open scan: S sends SYN, V answers SYN-ACK, S resets.
+        let (s, v) = (0x0A000001, 0x0A000002);
+        let mut t = FlowTable::new(1000, 30_000_000_000);
+        t.insert_or_update_flags(key(s, 40000, v, 22), 60, 1, SYN);
+        t.insert_or_update_flags(key(v, 22, s, 40000), 60, 2, SYN_ACK);
+        t.insert_or_update_flags(key(s, 40000, v, 22), 60, 3, RST);
+        assert_eq!(HostContextBuilder::build_for_host(s, &t, 1.0).rst_count, 1);
+        assert_eq!(HostContextBuilder::build_for_host(v, &t, 1.0).rst_count, 0);
+    }
+
+    #[test]
+    fn reset_without_observed_initiation_is_not_attributed() {
+        // A reset on a connection whose SYN was never seen (e.g. it predates the flow
+        // table) cannot be attributed and is ignored.
+        let (a, b) = (0x0A000001, 0x0A000002);
+        let mut t = FlowTable::new(1000, 30_000_000_000);
+        t.insert_or_update_flags(key(a, 1234, b, 80), 60, 1, RST);
+        assert_eq!(HostContextBuilder::build_for_host(a, &t, 1.0).rst_count, 0);
+        assert_eq!(HostContextBuilder::build_for_host(b, &t, 1.0).rst_count, 0);
     }
 }

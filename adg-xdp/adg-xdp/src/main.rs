@@ -237,11 +237,9 @@ async fn main() -> anyhow::Result<()> {
                                 protocol: event.protocol,
                             };
                             
-                            let is_syn = (event.flags & 0x02) != 0;
-                            let is_fin = (event.flags & 0x01) != 0;
-                            let is_rst = (event.flags & 0x04) != 0;
-
-                            ft_guard.insert_or_update(key, event.pkt_size as u64, event.timestamp_ns, is_syn, is_rst, is_fin);
+                            // Raw flags keep the ACK bit, so the flow table can tell a
+                            // connection initiation (SYN) from a SYN-ACK.
+                            ft_guard.insert_or_update_flags(key, event.pkt_size as u64, event.timestamp_ns, event.flags);
                     
                             // Ensure nodes exist
                             sg_guard.add_node(network_intelligence::security_graph::GraphNode {
