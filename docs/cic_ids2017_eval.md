@@ -73,3 +73,23 @@ About 1–2 minutes per day. Outputs go to `results/cic_ids2017/<name>/`:
   These count as false positives against CIC labels. Report them separately.
 - L7 attacks (web brute force, XSS, SQLi, Heartbleed, slow HTTP) are outside ADG's
   L3/L4 telemetry and are expected to be missed, as the paper's limitations say.
+
+## Final protocol (all five days)
+
+Wednesday and Friday are **development** days: the initiator-attributed reset rule
+(commit 92549f1) was designed after seeing them. Monday (benign only), Tuesday and
+Thursday are **held out**: the scorer and the PCAP converter were frozen at git tag
+`cic-holdout-freeze` before those captures were evaluated.
+
+Put the five captures in `data/cic-ids2017/pcap/` (git-ignored) and run:
+
+```bash
+.venv/bin/python tests/run_cic_all.py --days monday --check-only   # verify one download
+.venv/bin/python tests/run_cic_all.py                               # all five days
+```
+
+`run_cic_all.py` refuses to run if `adg-xdp/` or `tests/pcap_to_replay.py` differ from
+the tag, checks that each capture's first packet falls on its label day, records size
+and SHA-256, and after each run checks that the capture covers the labelled day, that
+attack flows align, and that Wednesday/Friday packet counts match the development runs.
+Results and `manifest.json` go to `results/cic_ids2017/final/`.

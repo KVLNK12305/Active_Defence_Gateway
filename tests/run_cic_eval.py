@@ -331,11 +331,17 @@ def main(argv=None):
 
     print("[2/4] loading labels ...", file=sys.stderr)
     flows, label_counts = load_labels(args.labels, monitor, args.attempted)
-    if not flows:
+    benign_only = not flows and set(label_counts) <= {"BENIGN"}
+    if not flows and not benign_only:
         sys.exit("no attack flows from monitored sources found in the label CSVs")
+    if benign_only:
+        print("      benign-only capture (every CSV label is BENIGN): reporting false positives only",
+              file=sys.stderr)
 
     print("[3/4] aligning CSV clock to PCAP ...", file=sys.stderr)
-    if args.offset_hours is not None:
+    if benign_only:
+        offset_h, pm_fix, align = 0, False, None  # nothing to align
+    elif args.offset_hours is not None:
         offset_h, pm_fix, align = args.offset_hours, args.pm_fix, None
     else:
         align = align_offset(flows, active, t0)
@@ -409,6 +415,7 @@ def main(argv=None):
                             "candidates_top5": [{"hit": round(h, 4), "offset_h": o, "pm_fix": p}
                                                 for h, o, p in (align or [])[:5]]},
         "non_default_tuning": tune,
+        "benign_only": benign_only,
         "grace_windows": args.grace_windows, "include_idle": args.include_idle, "attempted": args.attempted,
         "minute_resolution_attack_flows": sum(1 for f in flows if not f[4]),
         "host_windows": {"total": len(recs), "attack": len(recs) - len(neg), "benign": len(neg)},

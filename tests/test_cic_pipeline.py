@@ -145,6 +145,30 @@ class TestCicPipeline(unittest.TestCase):
                 p2r.convert([ng], p2r.Monitor(["192.168.10.0/24", "172.16.0.1/32"]), out)
                 self.assertEqual(out.getvalue(), ref_out.getvalue(), (endian, resol))
 
+    def test_benign_only_capture_reports_false_positives(self):
+        """CIC-IDS2017 Monday has no attacks: the runner must score it (FPR only)
+        instead of exiting, but only when every label in the CSVs is BENIGN."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pcap, csv_path = build_capture(tmp)
+            benign_csv = Path(tmp) / "benign_only.csv"
+            lines = Path(csv_path).read_text().splitlines()
+            benign_csv.write_text("\n".join([lines[0]] + [l for l in lines[1:] if l.endswith(",BENIGN")]) + "\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                summary = cic.main(["--pcap", str(pcap), "--labels", str(benign_csv), "--name", "unittest",
+                                    "--out-dir", str(Path(tmp) / "out"), "--sflow", ""])
+            self.assertTrue(summary["benign_only"])
+            self.assertEqual(summary["host_windows"]["attack"], 0)
+            self.assertGreater(summary["host_windows"]["benign"], 0)
+            self.assertIsNone(summary["detectors"]["adg"]["roc_auc"])
+            self.assertEqual(summary["episodes"]["adg"], {})
+            # A CSV that has attack labels, none from monitored sources, must still fail.
+            foreign = Path(tmp) / "foreign.csv"
+            foreign.write_text(lines[0] + "\n" + lines[-1].replace("172.16.0.1", "10.9.9.9") + "\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    cic.main(["--pcap", str(pcap), "--labels", str(foreign), "--name", "unittest",
+                              "--out-dir", str(Path(tmp) / "out2"), "--sflow", ""])
+
     def test_end_to_end_alignment_and_detection(self):
         with tempfile.TemporaryDirectory() as tmp:
             pcap, csv_path = build_capture(tmp)
@@ -157,13 +181,13 @@ class TestCicPipeline(unittest.TestCase):
             self.assertEqual((ep["episodes"], ep["detected"]), (1, 1))
             adg = summary["detectors"]["adg"]
             self.assertGreater(adg["tpr_pct"], 50.0)
-            rows = list(csv.DictReader(open(Path(tmp) / "out" / "host_windows.csv")))
+            rows = list(csv.DictReader(io.StringIO((Path(tmp) / "out" / "host_windows.csv").read_text())))
             # The benign client never leaves ALLOW.
             self.assertTrue(all(r["action"] == "ALLOW" for r in rows if r["ip"] == BENIGN))
-            # Known behaviour: the scan victim's RST replies raise its noisy-OR failure
-            # risk, so it is escalated to MIRROR (never DROP/REDIRECT) while being scanned.
+            # Resets are attributed to the connection's initiator: the scan victim's
+            # RST|ACK replies count against the scanner, so the victim stays ALLOW.
             victim = {r["action"] for r in rows if r["ip"] == VICTIM}
-            self.assertLessEqual(victim, {"ALLOW", "MIRROR"})
+            self.assertEqual(victim, {"ALLOW"})
             self.assertEqual(adg["fpr_by_action_pct"]["DROP"], 0.0)
             # sFlow baseline: 1-in-1 sampling must reproduce full XDP telemetry exactly.
             same = summary["detectors"]["adg_on_sflow_1in1"]
