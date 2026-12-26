@@ -1,0 +1,311 @@
+{
+  "pcaps": [
+    "Tuesday-WorkingHours.pcap"
+  ],
+  "label_csvs": [
+    "tuesday.csv"
+  ],
+  "monitor": "192.168.10.0/24,172.16.0.1/32",
+  "conversion": {
+    "packets": 11551954,
+    "ipv4_packets": 11469736,
+    "flow_events": 504345,
+    "reordered_packets": 0,
+    "windows": 14610,
+    "t0_ns": 1499169212000000000,
+    "monitored_hosts": 15,
+    "sample_n": 1,
+    "sampled_packets": 11551954
+  },
+  "csv_label_counts": {
+    "BENIGN": 315106,
+    "FTP-Patator - Attempted": 12,
+    "FTP-Patator": 3972,
+    "SSH-Patator": 2961,
+    "SSH-Patator - Attempted": 27
+  },
+  "clock_alignment": {
+    "offset_hours": 0,
+    "pm_fix": false,
+    "candidates_top5": [
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": false
+      },
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.5185,
+        "offset_h": -5,
+        "pm_fix": false
+      },
+      {
+        "hit": 0.5185,
+        "offset_h": -5,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.371,
+        "offset_h": 5,
+        "pm_fix": false
+      }
+    ]
+  },
+  "non_default_tuning": {},
+  "benign_only": false,
+  "grace_windows": 0,
+  "include_idle": false,
+  "attempted": "benign",
+  "minute_resolution_attack_flows": 0,
+  "host_windows": {
+    "total": 93473,
+    "attack": 3565,
+    "benign": 89908
+  },
+  "detectors": {
+    "adg": {
+      "tp": 1709,
+      "fp": 2995,
+      "tn": 86913,
+      "fn": 1856,
+      "tpr_pct": 47.94,
+      "fpr_pct": 3.331,
+      "precision_pct": 36.33,
+      "f1": 0.4134,
+      "roc_auc": 0.7625,
+      "fpr_by_action_pct": {
+        "DROP": 0.0,
+        "REDIRECT": 0.186,
+        "MIRROR": 3.145
+      }
+    },
+    "packet_rate_ge50": {
+      "tp": 444,
+      "fp": 14968,
+      "tn": 74940,
+      "fn": 3121,
+      "tpr_pct": 12.45,
+      "fpr_pct": 16.648,
+      "precision_pct": 2.88,
+      "f1": 0.0468,
+      "roc_auc": 0.7147
+    },
+    "ovs_flow_counter_ge0.35": {
+      "tp": 2616,
+      "fp": 28549,
+      "tn": 61359,
+      "fn": 949,
+      "tpr_pct": 73.38,
+      "fpr_pct": 31.754,
+      "precision_pct": 8.39,
+      "f1": 0.1506,
+      "roc_auc": 0.695
+    }
+  },
+  "attack_windows_by_label_pct_flagged": {
+    "FTP-Patator": {
+      "all": {
+        "windows": 1714,
+        "adg": 99.7,
+        "packet_rate": 3.4,
+        "ovs_flow_counter": 59.5
+      },
+      "tcp_ge_floor": {
+        "windows": 1145,
+        "adg": 99.7,
+        "packet_rate": 5.2,
+        "ovs_flow_counter": 87.9
+      },
+      "tcp_below_floor": {
+        "windows": 569,
+        "adg": 99.8,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 2.3
+      }
+    },
+    "SSH-Patator": {
+      "all": {
+        "windows": 1851,
+        "adg": 0.0,
+        "packet_rate": 20.8,
+        "ovs_flow_counter": 86.3
+      },
+      "tcp_ge_floor": {
+        "windows": 1615,
+        "adg": 0.0,
+        "packet_rate": 23.8,
+        "ovs_flow_counter": 95.9
+      },
+      "tcp_below_floor": {
+        "windows": 236,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 20.8
+      }
+    }
+  },
+  "adg_false_positives_by_host": {
+    "192.168.10.51": {
+      "benign_windows": 6647,
+      "DROP": 0,
+      "REDIRECT": 6,
+      "MIRROR": 457
+    },
+    "192.168.10.25": {
+      "benign_windows": 5590,
+      "DROP": 0,
+      "REDIRECT": 4,
+      "MIRROR": 416
+    },
+    "192.168.10.12": {
+      "benign_windows": 6539,
+      "DROP": 0,
+      "REDIRECT": 10,
+      "MIRROR": 318
+    },
+    "192.168.10.8": {
+      "benign_windows": 5173,
+      "DROP": 0,
+      "REDIRECT": 13,
+      "MIRROR": 260
+    },
+    "192.168.10.16": {
+      "benign_windows": 5837,
+      "DROP": 0,
+      "REDIRECT": 3,
+      "MIRROR": 260
+    },
+    "192.168.10.17": {
+      "benign_windows": 6707,
+      "DROP": 0,
+      "REDIRECT": 12,
+      "MIRROR": 248
+    },
+    "192.168.10.15": {
+      "benign_windows": 6689,
+      "DROP": 0,
+      "REDIRECT": 16,
+      "MIRROR": 198
+    },
+    "192.168.10.9": {
+      "benign_windows": 5522,
+      "DROP": 0,
+      "REDIRECT": 26,
+      "MIRROR": 181
+    },
+    "192.168.10.14": {
+      "benign_windows": 6661,
+      "DROP": 0,
+      "REDIRECT": 29,
+      "MIRROR": 153
+    },
+    "192.168.10.19": {
+      "benign_windows": 4993,
+      "DROP": 0,
+      "REDIRECT": 8,
+      "MIRROR": 173
+    },
+    "192.168.10.5": {
+      "benign_windows": 6597,
+      "DROP": 0,
+      "REDIRECT": 40,
+      "MIRROR": 139
+    },
+    "192.168.10.50": {
+      "benign_windows": 6041,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 25
+    },
+    "192.168.10.3": {
+      "benign_windows": 9693,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    },
+    "192.168.10.1": {
+      "benign_windows": 6967,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    },
+    "172.16.0.1": {
+      "benign_windows": 252,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    }
+  },
+  "episodes": {
+    "adg": {
+      "FTP-Patator": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 1.85
+      },
+      "SSH-Patator": {
+        "episodes": 2,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          65.8
+        ],
+        "median_latency_s": null
+      }
+    },
+    "packet_rate": {
+      "FTP-Patator": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 1.85
+      },
+      "SSH-Patator": {
+        "episodes": 2,
+        "detected": 1,
+        "detection_pct": 50.0,
+        "detection_ci95": [
+          9.5,
+          90.5
+        ],
+        "median_latency_s": 0.95
+      }
+    },
+    "ovs_flow_counter": {
+      "FTP-Patator": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 1.85
+      },
+      "SSH-Patator": {
+        "episodes": 2,
+        "detected": 1,
+        "detection_pct": 50.0,
+        "detection_ci95": [
+          9.5,
+          90.5
+        ],
+        "median_latency_s": 0.95
+      }
+    }
+  }
+}

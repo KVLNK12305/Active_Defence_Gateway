@@ -33,11 +33,45 @@
         "results/cic_ids2017/final/wednesday/summary.json",
         "results/cic_ids2017/final/wednesday_attempted_benign/summary.json"
       ]
+    },
+    "tuesday": {
+      "role": "held-out",
+      "pcap": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/pcap/Tuesday-WorkingHours.pcap",
+      "pcap_bytes": 11048283608,
+      "labels": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/improved/tuesday.csv",
+      "first_packet_utc": "2017-07-04T11:53:32.364079+00:00",
+      "labels_first_flow_utc": "2017-07-04T11:53:44.398274+00:00",
+      "labels_last_flow_utc": "2017-07-04T20:00:30.041663+00:00",
+      "has_attack_labels": true,
+      "pcap_sha256": "080c2250154c5a174c03660ed0f75a3858d41a27511ba716e780d7bcb1ec4c57",
+      "postcheck_problems": [],
+      "run_utc": "2026-12-26T12:55:22+00:00",
+      "outputs": [
+        "results/cic_ids2017/final/tuesday/summary.json",
+        "results/cic_ids2017/final/tuesday_attempted_benign/summary.json"
+      ]
+    },
+    "thursday": {
+      "role": "held-out",
+      "pcap": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/pcap/Thursday-WorkingHours.pcap",
+      "pcap_bytes": 8302500180,
+      "labels": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/improved/thursday.csv",
+      "first_packet_utc": "2017-07-06T11:58:58.492265+00:00",
+      "labels_first_flow_utc": "2017-07-06T11:59:00.490140+00:00",
+      "labels_last_flow_utc": "2017-07-06T20:04:36.513760+00:00",
+      "has_attack_labels": true,
+      "pcap_sha256": "38f8b1bb276849bf1721f7c4de22bebfa7f59a74e52286d4c0a37edbb118fe01",
+      "postcheck_problems": [],
+      "run_utc": "2026-12-26T12:59:38+00:00",
+      "outputs": [
+        "results/cic_ids2017/final/thursday/summary.json",
+        "results/cic_ids2017/final/thursday_attempted_benign/summary.json"
+      ]
     }
   },
   "code": {
     "freeze_tag": "cic-holdout-freeze",
     "freeze_commit": "92549f197a4c20290de8e2d73287a4798a429d8d",
-    "head_commit": "14f88b8d79f582f048647b7467e6d99e90ad1897"
+    "head_commit": "aa8062a4898a6dc95dccbc18cfdd6866ce95d9d1"
   }
 }
