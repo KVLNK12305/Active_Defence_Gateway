@@ -67,11 +67,27 @@
         "results/cic_ids2017/final/thursday/summary.json",
         "results/cic_ids2017/final/thursday_attempted_benign/summary.json"
       ]
+    },
+    "monday": {
+      "role": "held-out",
+      "pcap": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/pcap/Monday-WorkingHours.pcap",
+      "pcap_bytes": 10822507416,
+      "labels": "/home/kushal/Projects/Active_Defence_Gateway/data/cic-ids2017/improved/monday.csv",
+      "first_packet_utc": "2017-07-03T11:55:58.598308+00:00",
+      "labels_first_flow_utc": "2017-07-03T11:55:58.598308+00:00",
+      "labels_last_flow_utc": "2017-07-03T20:01:34.352593+00:00",
+      "has_attack_labels": false,
+      "pcap_sha256": "f6eac599358f216b074338813a1cf7be3cc4e91d116e13efc0dc71f2cca11972",
+      "postcheck_problems": [],
+      "run_utc": "2026-12-27T00:18:36+00:00",
+      "outputs": [
+        "results/cic_ids2017/final/monday/summary.json"
+      ]
     }
   },
   "code": {
     "freeze_tag": "cic-holdout-freeze",
     "freeze_commit": "92549f197a4c20290de8e2d73287a4798a429d8d",
-    "head_commit": "aa8062a4898a6dc95dccbc18cfdd6866ce95d9d1"
+    "head_commit": "f9ed99074da0e2f72bcc6332a41504c8fbc222e2"
   }
 }
