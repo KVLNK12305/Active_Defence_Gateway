@@ -116,8 +116,8 @@ def preflight(day, pcap_dir, label_dir, do_hash):
     lab_first, lab_last, attacks = label_span(csv_path)
     if lab_first.date().isoformat() != date:
         sys.exit(f"[{day}] label file starts on {lab_first.date()}, expected {date}")
-    info = {"role": role, "pcap": str(pcap), "pcap_bytes": pcap.stat().st_size,
-            "labels": str(csv_path), "first_packet_utc": datetime.fromtimestamp(first_ts / 1e9, timezone.utc).isoformat(),
+    info = {"role": role, "pcap": _repo_rel(pcap), "pcap_bytes": pcap.stat().st_size,
+            "labels": _repo_rel(csv_path), "first_packet_utc": datetime.fromtimestamp(first_ts / 1e9, timezone.utc).isoformat(),
             "labels_first_flow_utc": lab_first.isoformat(), "labels_last_flow_utc": lab_last.isoformat(),
             "has_attack_labels": attacks}
     if do_hash:
@@ -126,9 +126,19 @@ def preflight(day, pcap_dir, label_dir, do_hash):
     return info
 
 
+def _repo_rel(path):
+    """Path relative to the repository root when it lies inside it, so the
+    manifest does not record the machine's home directory."""
+    path = Path(path).absolute()
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def run_one(day, info, out_root, extra):
     out_dir = out_root / f"{day}{extra.get('suffix', '')}"
-    argv = ["--pcap", info["pcap"], "--labels", info["labels"], "--name", day, "--out-dir", str(out_dir),
+    argv = ["--pcap", str(ROOT / info["pcap"]), "--labels", str(ROOT / info["labels"]), "--name", day, "--out-dir", str(out_dir),
             *extra.get("args", [])]
     print(f"[{day}] run_cic_eval {' '.join(extra.get('args', [])) or '(defaults)'}", file=sys.stderr)
     log = io.StringIO()

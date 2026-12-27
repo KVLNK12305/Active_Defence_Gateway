@@ -474,22 +474,26 @@ def fig_live_xdp_overhead():
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.0, 2.9))
 
     labels = ["No XDP\n(OVS only)", f"With ADG\n({d['xdp_attach_mode']})"]
-    mbps = [d["baseline_no_xdp"]["tcp_mbps"]["mean"], d["with_adg_xdp"]["tcp_mbps"]["mean"]]
-    sd = [d["baseline_no_xdp"]["tcp_mbps"]["sd"] or 0.0, d["with_adg_xdp"]["tcp_mbps"]["sd"] or 0.0]
-    bars = a1.bar(labels, mbps, yerr=sd, capsize=4, color=["#1f77b4", "#ff7f0e"])
-    for b, v, s in zip(bars, mbps, sd):
-        a1.text(b.get_x() + b.get_width() / 2, v + s, f"{v:.1f}", ha="center", va="bottom", fontsize=7)
-    a1.set_ylabel("TCP Throughput [Mbps]", fontsize=8)
+    gbps = [d["baseline_no_xdp"]["tcp_mbps"]["mean"] / 1000.0, d["with_adg_xdp"]["tcp_mbps"]["mean"] / 1000.0]
+    sd = [(d["baseline_no_xdp"]["tcp_mbps"]["sd"] or 0.0) / 1000.0, (d["with_adg_xdp"]["tcp_mbps"]["sd"] or 0.0) / 1000.0]
+    bars = a1.bar(labels, gbps, yerr=sd, capsize=4, color=["#1f77b4", "#ff7f0e"])
+    for b, v, s in zip(bars, gbps, sd):
+        a1.text(b.get_x() + b.get_width() / 2, v + s, f"{v:.2f}", ha="center", va="bottom", fontsize=7)
+    a1.set_ylim(0, max(v + s for v, s in zip(gbps, sd)) * 1.15)
+    a1.set_ylabel("TCP Throughput [Gbps]", fontsize=8)
     a1.set_title("XDP Datapath Throughput Overhead", fontsize=8.2)
     a1.tick_params(labelsize=7)
 
     ovs = d["ovs_rule_depth"]
     depths = [r["rules_added"] for r in ovs]
-    om = [r["tcp_mbps"] for r in ovs]
-    a2.plot(depths, om, "o-", color="#2ca02c", lw=1.6, markersize=4)
+    og = [r["tcp_mbps"] / 1000.0 for r in ovs]
+    a2.plot(depths, og, "o-", color="#2ca02c", lw=1.6, markersize=4)
     a2.set_xscale("log")
+    # Start at zero: the variation across rule depths is a few percent and a
+    # truncated axis would make it look like a large effect.
+    a2.set_ylim(0, max(og) * 1.15)
     a2.set_xlabel("Installed OpenFlow Rules (N)", fontsize=8)
-    a2.set_ylabel("OVS TCP Throughput [Mbps]", fontsize=8)
+    a2.set_ylabel("OVS TCP Throughput [Gbps]", fontsize=8)
     a2.set_title("OVS Throughput vs. Rule Depth", fontsize=8.2)
     a2.tick_params(labelsize=7)
 
