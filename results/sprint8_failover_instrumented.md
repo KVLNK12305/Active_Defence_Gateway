@@ -14,18 +14,18 @@
 - **PacketIn / FlowMod:** Monotonic timestamps from surviving C2 controller.
 
 ## Results Summary (5 Runs)
-- Mean Recovery Latency: 8.141 ms
-- Median Recovery Latency: 7.977 ms
-- Min Recovery Latency: 0.291 ms
-- Max Recovery Latency: 13.262 ms
-- StdDev: 4.653 ms
+- Mean Recovery Latency: 6.486 ms
+- Median Recovery Latency: 7.206 ms
+- Min Recovery Latency: 2.833 ms
+- Max Recovery Latency: 7.927 ms
+- StdDev: 1.875 ms
 
 ## Raw Data
-- Run 1: Recovery Latency = 12.432 ms | Ping RTT = N/A | Loss = 0/241 | C2 PacketIn = N/A | C2 FlowMod = N/A
-- Run 2: Recovery Latency = 13.262 ms | Ping RTT = N/A | Loss = 0/240 | C2 PacketIn = N/A | C2 FlowMod = N/A
-- Run 3: Recovery Latency = 6.743 ms | Ping RTT = N/A | Loss = 0/240 | C2 PacketIn = N/A | C2 FlowMod = N/A
-- Run 4: Recovery Latency = 7.977 ms | Ping RTT = N/A | Loss = 0/240 | C2 PacketIn = N/A | C2 FlowMod = N/A
-- Run 5: Recovery Latency = 0.291 ms | Ping RTT = N/A | Loss = 0/241 | C2 PacketIn = N/A | C2 FlowMod = N/A
+- Run 1: Recovery Latency = 7.206 ms | Ping RTT = N/A | Loss = 0/238 | C2 PacketIn = N/A | C2 FlowMod = N/A
+- Run 2: Recovery Latency = 2.833 ms | Ping RTT = N/A | Loss = 0/238 | C2 PacketIn = N/A | C2 FlowMod = N/A
+- Run 3: Recovery Latency = 6.722 ms | Ping RTT = N/A | Loss = 0/234 | C2 PacketIn = N/A | C2 FlowMod = N/A
+- Run 4: Recovery Latency = 7.927 ms | Ping RTT = N/A | Loss = 0/232 | C2 PacketIn = N/A | C2 FlowMod = N/A
+- Run 5: Recovery Latency = 7.741 ms | Ping RTT = N/A | Loss = 0/235 | C2 PacketIn = N/A | C2 FlowMod = N/A
 
 ## Defensibility Verdict
 This measurement is fully defensible as a true **post-failure data-plane recovery latency**. Because the ADG controllers operate in EQUAL role and the flow rules remain cached in the OVS datapath (fail-secure behavior), a controller failure during active traffic does not interrupt existing flows. Consequently, the measured post-failure recovery latency is simply the time until the next packet in the continuous stream (which is bounded by the ~10ms ping interval). A true 'full internal failover latency' cannot be measured for existing flows because the surviving controller is not involved in their recovery. Furthermore, C2 does not log any new PacketIn or FlowMod events for this traffic stream post-failure, as expected.
