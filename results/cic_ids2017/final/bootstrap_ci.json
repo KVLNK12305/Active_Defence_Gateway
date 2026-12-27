@@ -1,0 +1,1931 @@
+{
+  "method": "time-block bootstrap over all monitored hosts; percentile 95% intervals",
+  "n_boot": 2000,
+  "seed": 20261227,
+  "window_s": 2.0,
+  "by_block_minutes": {
+    "5": {
+      "monday": {
+        "rows": 91027,
+        "attack_rows": 0,
+        "blocks": 97,
+        "block_windows": 150,
+        "detectors": {
+          "adg": {
+            "fpr_pct": {
+              "point": 6.2059,
+              "ci95": [
+                5.1762,
+                7.3255
+              ]
+            }
+          },
+          "packet_rate": {
+            "fpr_pct": {
+              "point": 15.1713,
+              "ci95": [
+                14.4618,
+                15.9507
+              ]
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "point": 32.3948,
+              "ci95": [
+                31.0536,
+                33.6893
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                7.9419,
+                9.9892
+              ],
+              "share_adg_not_better": 0.0
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                24.1833,
+                28.16
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      },
+      "tuesday": {
+        "rows": 93473,
+        "attack_rows": 3567,
+        "blocks": 98,
+        "block_windows": 150,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 47.9114,
+              "ci95": [
+                28.9967,
+                67.9986
+              ]
+            },
+            "fpr_pct": {
+              "point": 3.3313,
+              "ci95": [
+                2.7448,
+                3.9863
+              ]
+            },
+            "f1": {
+              "point": 0.4133,
+              "ci95": [
+                0.2584,
+                0.5533
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7622,
+              "ci95": [
+                0.683,
+                0.8511
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 12.4474,
+              "ci95": [
+                8.5727,
+                16.0092
+              ]
+            },
+            "fpr_pct": {
+              "point": 16.6485,
+              "ci95": [
+                15.3118,
+                18.1588
+              ]
+            },
+            "f1": {
+              "point": 0.0468,
+              "ci95": [
+                0.0297,
+                0.0642
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7145,
+              "ci95": [
+                0.6919,
+                0.7373
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 73.3389,
+              "ci95": [
+                67.5621,
+                78.5918
+              ]
+            },
+            "fpr_pct": {
+              "point": 31.7543,
+              "ci95": [
+                29.8529,
+                33.6728
+              ]
+            },
+            "f1": {
+              "point": 0.1506,
+              "ci95": [
+                0.1136,
+                0.1865
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6947,
+              "ci95": [
+                0.6715,
+                0.7188
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                11.8947,
+                14.9086
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.2045,
+                0.5159
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.049,
+                0.1543
+              ],
+              "share_adg_not_better": 0.1685
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                26.3324,
+                30.5136
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1071,
+                0.4095
+              ],
+              "share_adg_not_better": 0.001
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.0285,
+                0.1715
+              ],
+              "share_adg_not_better": 0.0815
+            }
+          }
+        }
+      },
+      "wednesday": {
+        "rows": 92781,
+        "attack_rows": 2391,
+        "blocks": 102,
+        "block_windows": 150,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 38.2267,
+              "ci95": [
+                22.7094,
+                54.8653
+              ]
+            },
+            "fpr_pct": {
+              "point": 6.7795,
+              "ci95": [
+                5.6498,
+                7.9899
+              ]
+            },
+            "f1": {
+              "point": 0.1938,
+              "ci95": [
+                0.1135,
+                0.2694
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6168,
+              "ci95": [
+                0.4876,
+                0.7426
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 38.5613,
+              "ci95": [
+                24.4912,
+                53.6557
+              ]
+            },
+            "fpr_pct": {
+              "point": 12.8775,
+              "ci95": [
+                11.8982,
+                13.9256
+              ]
+            },
+            "f1": {
+              "point": 0.1233,
+              "ci95": [
+                0.0687,
+                0.1765
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7946,
+              "ci95": [
+                0.7476,
+                0.8383
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 53.7432,
+              "ci95": [
+                35.6955,
+                72.1865
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.3883,
+              "ci95": [
+                28.835,
+                31.9683
+              ]
+            },
+            "f1": {
+              "point": 0.0825,
+              "ci95": [
+                0.0468,
+                0.1186
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6496,
+              "ci95": [
+                0.5317,
+                0.7657
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                4.5795,
+                7.6907
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0198,
+                0.1232
+              ],
+              "share_adg_not_better": 0.002
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.3301,
+                -0.0258
+              ],
+              "share_adg_not_better": 0.9875
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                21.7431,
+                25.6116
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0537,
+                0.1715
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.1152,
+                0.058
+              ],
+              "share_adg_not_better": 0.7765
+            }
+          }
+        }
+      },
+      "thursday": {
+        "rows": 83812,
+        "attack_rows": 3186,
+        "blocks": 98,
+        "block_windows": 150,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 20.0565,
+              "ci95": [
+                10.0287,
+                31.4414
+              ]
+            },
+            "fpr_pct": {
+              "point": 2.3367,
+              "ci95": [
+                1.9692,
+                2.763
+              ]
+            },
+            "f1": {
+              "point": 0.2239,
+              "ci95": [
+                0.1163,
+                0.3298
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6278,
+              "ci95": [
+                0.5653,
+                0.7045
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 17.0433,
+              "ci95": [
+                7.8334,
+                29.0715
+              ]
+            },
+            "fpr_pct": {
+              "point": 11.856,
+              "ci95": [
+                11.086,
+                12.693
+              ]
+            },
+            "f1": {
+              "point": 0.0817,
+              "ci95": [
+                0.0361,
+                0.1404
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6717,
+              "ci95": [
+                0.6346,
+                0.7145
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 16.1959,
+              "ci95": [
+                8.3162,
+                25.7997
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.0139,
+              "ci95": [
+                28.5872,
+                31.3124
+              ]
+            },
+            "f1": {
+              "point": 0.037,
+              "ci95": [
+                0.0173,
+                0.0592
+              ]
+            },
+            "roc_auc": {
+              "point": 0.5122,
+              "ci95": [
+                0.4774,
+                0.5549
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                8.6326,
+                10.4508
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0554,
+                0.2341
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.1171,
+                0.0443
+              ],
+              "share_adg_not_better": 0.869
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                26.2073,
+                29.0435
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0943,
+                0.2766
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.0685,
+                0.1733
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      },
+      "friday": {
+        "rows": 80636,
+        "attack_rows": 4233,
+        "blocks": 97,
+        "block_windows": 150,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 24.2618,
+              "ci95": [
+                16.9114,
+                31.6239
+              ]
+            },
+            "fpr_pct": {
+              "point": 3.0784,
+              "ci95": [
+                2.5804,
+                3.6347
+              ]
+            },
+            "f1": {
+              "point": 0.2698,
+              "ci95": [
+                0.191,
+                0.3461
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6389,
+              "ci95": [
+                0.5907,
+                0.6853
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 20.9544,
+              "ci95": [
+                10.6273,
+                31.1578
+              ]
+            },
+            "fpr_pct": {
+              "point": 13.2141,
+              "ci95": [
+                12.3052,
+                14.2596
+              ]
+            },
+            "f1": {
+              "point": 0.1166,
+              "ci95": [
+                0.0576,
+                0.1773
+              ]
+            },
+            "roc_auc": {
+              "point": 0.481,
+              "ci95": [
+                0.4122,
+                0.547
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 28.2069,
+              "ci95": [
+                18.5194,
+                37.7551
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.7632,
+              "ci95": [
+                29.1439,
+                32.4151
+              ]
+            },
+            "f1": {
+              "point": 0.0825,
+              "ci95": [
+                0.0498,
+                0.1193
+              ]
+            },
+            "roc_auc": {
+              "point": 0.4371,
+              "ci95": [
+                0.372,
+                0.5008
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                9.096,
+                11.2202
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1101,
+                0.1963
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.1267,
+                0.195
+              ],
+              "share_adg_not_better": 0.0
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                25.9512,
+                29.4037
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1339,
+                0.2381
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.1757,
+                0.2316
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      }
+    },
+    "1": {
+      "monday": {
+        "rows": 91027,
+        "attack_rows": 0,
+        "blocks": 485,
+        "block_windows": 30,
+        "detectors": {
+          "adg": {
+            "fpr_pct": {
+              "point": 6.2059,
+              "ci95": [
+                5.6549,
+                6.7669
+              ]
+            }
+          },
+          "packet_rate": {
+            "fpr_pct": {
+              "point": 15.1713,
+              "ci95": [
+                14.6135,
+                15.7534
+              ]
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "point": 32.3948,
+              "ci95": [
+                31.4681,
+                33.3073
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                8.264,
+                9.6591
+              ],
+              "share_adg_not_better": 0.0
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                25.0057,
+                27.3529
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      },
+      "tuesday": {
+        "rows": 93473,
+        "attack_rows": 3567,
+        "blocks": 487,
+        "block_windows": 30,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 47.9114,
+              "ci95": [
+                38.8997,
+                57.2611
+              ]
+            },
+            "fpr_pct": {
+              "point": 3.3313,
+              "ci95": [
+                2.9129,
+                3.7402
+              ]
+            },
+            "f1": {
+              "point": 0.4133,
+              "ci95": [
+                0.3432,
+                0.4816
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7622,
+              "ci95": [
+                0.7235,
+                0.8036
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 12.4474,
+              "ci95": [
+                10.4843,
+                14.3873
+              ]
+            },
+            "fpr_pct": {
+              "point": 16.6485,
+              "ci95": [
+                15.9071,
+                17.3996
+              ]
+            },
+            "f1": {
+              "point": 0.0468,
+              "ci95": [
+                0.0381,
+                0.0555
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7145,
+              "ci95": [
+                0.7026,
+                0.7259
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 73.3389,
+              "ci95": [
+                70.1108,
+                76.3628
+              ]
+            },
+            "fpr_pct": {
+              "point": 31.7543,
+              "ci95": [
+                30.6179,
+                32.8755
+              ]
+            },
+            "f1": {
+              "point": 0.1506,
+              "ci95": [
+                0.1333,
+                0.1663
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6947,
+              "ci95": [
+                0.681,
+                0.7076
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                12.4671,
+                14.184
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.2897,
+                0.4386
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.0006,
+                0.0969
+              ],
+              "share_adg_not_better": 0.0215
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                27.2052,
+                29.667
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1892,
+                0.3345
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.0213,
+                0.1162
+              ],
+              "share_adg_not_better": 0.0035
+            }
+          }
+        }
+      },
+      "wednesday": {
+        "rows": 92781,
+        "attack_rows": 2391,
+        "blocks": 508,
+        "block_windows": 30,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 38.2267,
+              "ci95": [
+                29.9644,
+                46.575
+              ]
+            },
+            "fpr_pct": {
+              "point": 6.7795,
+              "ci95": [
+                6.1897,
+                7.4094
+              ]
+            },
+            "f1": {
+              "point": 0.1938,
+              "ci95": [
+                0.1508,
+                0.233
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6168,
+              "ci95": [
+                0.5558,
+                0.6723
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 38.5613,
+              "ci95": [
+                31.112,
+                46.3971
+              ]
+            },
+            "fpr_pct": {
+              "point": 12.8775,
+              "ci95": [
+                12.2442,
+                13.5062
+              ]
+            },
+            "f1": {
+              "point": 0.1233,
+              "ci95": [
+                0.0951,
+                0.1523
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7946,
+              "ci95": [
+                0.7713,
+                0.8186
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 53.7432,
+              "ci95": [
+                44.7125,
+                62.6887
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.3883,
+              "ci95": [
+                29.3828,
+                31.4361
+              ]
+            },
+            "f1": {
+              "point": 0.0825,
+              "ci95": [
+                0.0642,
+                0.101
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6496,
+              "ci95": [
+                0.5929,
+                0.7059
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                5.2333,
+                6.9181
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0414,
+                0.101
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.2512,
+                -0.1069
+              ],
+              "share_adg_not_better": 1.0
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                22.4462,
+                24.7462
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0768,
+                0.1441
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.0747,
+                0.0125
+              ],
+              "share_adg_not_better": 0.9305
+            }
+          }
+        }
+      },
+      "thursday": {
+        "rows": 83812,
+        "attack_rows": 3186,
+        "blocks": 486,
+        "block_windows": 30,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 20.0565,
+              "ci95": [
+                14.7395,
+                25.5604
+              ]
+            },
+            "fpr_pct": {
+              "point": 2.3367,
+              "ci95": [
+                2.0269,
+                2.6598
+              ]
+            },
+            "f1": {
+              "point": 0.2239,
+              "ci95": [
+                0.1689,
+                0.2787
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6278,
+              "ci95": [
+                0.5907,
+                0.6653
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 17.0433,
+              "ci95": [
+                12.2711,
+                22.3474
+              ]
+            },
+            "fpr_pct": {
+              "point": 11.856,
+              "ci95": [
+                11.336,
+                12.4051
+              ]
+            },
+            "f1": {
+              "point": 0.0817,
+              "ci95": [
+                0.0579,
+                0.108
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6717,
+              "ci95": [
+                0.6504,
+                0.6944
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 16.1959,
+              "ci95": [
+                11.1989,
+                21.6473
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.0139,
+              "ci95": [
+                29.0811,
+                30.9297
+              ]
+            },
+            "f1": {
+              "point": 0.037,
+              "ci95": [
+                0.025,
+                0.0499
+              ]
+            },
+            "roc_auc": {
+              "point": 0.5122,
+              "ci95": [
+                0.4884,
+                0.5383
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                8.9646,
+                10.1308
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0973,
+                0.1882
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.0821,
+                -0.0016
+              ],
+              "share_adg_not_better": 0.978
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                26.6735,
+                28.6476
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1395,
+                0.2336
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.0898,
+                0.1446
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      },
+      "friday": {
+        "rows": 80636,
+        "attack_rows": 4233,
+        "blocks": 483,
+        "block_windows": 30,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 24.2618,
+              "ci95": [
+                20.2017,
+                28.2372
+              ]
+            },
+            "fpr_pct": {
+              "point": 3.0784,
+              "ci95": [
+                2.708,
+                3.4758
+              ]
+            },
+            "f1": {
+              "point": 0.2698,
+              "ci95": [
+                0.2264,
+                0.3087
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6389,
+              "ci95": [
+                0.6123,
+                0.6642
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 20.9544,
+              "ci95": [
+                15.7409,
+                26.1323
+              ]
+            },
+            "fpr_pct": {
+              "point": 13.2141,
+              "ci95": [
+                12.5157,
+                13.9217
+              ]
+            },
+            "f1": {
+              "point": 0.1166,
+              "ci95": [
+                0.0876,
+                0.1471
+              ]
+            },
+            "roc_auc": {
+              "point": 0.481,
+              "ci95": [
+                0.447,
+                0.5151
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 28.2069,
+              "ci95": [
+                23.2589,
+                33.1681
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.7632,
+              "ci95": [
+                29.6143,
+                31.9127
+              ]
+            },
+            "f1": {
+              "point": 0.0825,
+              "ci95": [
+                0.0665,
+                0.1004
+              ]
+            },
+            "roc_auc": {
+              "point": 0.4371,
+              "ci95": [
+                0.405,
+                0.4686
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                9.3669,
+                10.9327
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1264,
+                0.1832
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.1377,
+                0.1799
+              ],
+              "share_adg_not_better": 0.0
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                26.4814,
+                28.8727
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1563,
+                0.2191
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.1843,
+                0.2204
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      }
+    },
+    "15": {
+      "monday": {
+        "rows": 91027,
+        "attack_rows": 0,
+        "blocks": 33,
+        "block_windows": 450,
+        "detectors": {
+          "adg": {
+            "fpr_pct": {
+              "point": 6.2059,
+              "ci95": [
+                4.6147,
+                7.8355
+              ]
+            }
+          },
+          "packet_rate": {
+            "fpr_pct": {
+              "point": 15.1713,
+              "ci95": [
+                14.1891,
+                16.1497
+              ]
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "point": 32.3948,
+              "ci95": [
+                30.5929,
+                34.1113
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                7.4962,
+                10.4985
+              ],
+              "share_adg_not_better": 0.0
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                23.0804,
+                29.1819
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      },
+      "tuesday": {
+        "rows": 93473,
+        "attack_rows": 3567,
+        "blocks": 33,
+        "block_windows": 450,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 47.9114,
+              "ci95": [
+                15.5743,
+                81.9698
+              ]
+            },
+            "fpr_pct": {
+              "point": 3.3313,
+              "ci95": [
+                2.6217,
+                4.1183
+              ]
+            },
+            "f1": {
+              "point": 0.4133,
+              "ci95": [
+                0.1405,
+                0.6276
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7622,
+              "ci95": [
+                0.624,
+                0.9094
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 12.4474,
+              "ci95": [
+                6.62,
+                18.2728
+              ]
+            },
+            "fpr_pct": {
+              "point": 16.6485,
+              "ci95": [
+                14.6712,
+                18.6916
+              ]
+            },
+            "f1": {
+              "point": 0.0468,
+              "ci95": [
+                0.0189,
+                0.0747
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7145,
+              "ci95": [
+                0.6809,
+                0.7495
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 73.3389,
+              "ci95": [
+                64.0861,
+                82.0307
+              ]
+            },
+            "fpr_pct": {
+              "point": 31.7543,
+              "ci95": [
+                28.85,
+                34.2251
+              ]
+            },
+            "f1": {
+              "point": 0.1506,
+              "ci95": [
+                0.0831,
+                0.2039
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6947,
+              "ci95": [
+                0.6638,
+                0.7295
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                11.2768,
+                15.5296
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0822,
+                0.5991
+              ],
+              "share_adg_not_better": 0.0045
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.1181,
+                0.2199
+              ],
+              "share_adg_not_better": 0.3125
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                25.2911,
+                31.1596
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                -0.01,
+                0.4809
+              ],
+              "share_adg_not_better": 0.0325
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.0944,
+                0.2385
+              ],
+              "share_adg_not_better": 0.2305
+            }
+          }
+        }
+      },
+      "wednesday": {
+        "rows": 92781,
+        "attack_rows": 2391,
+        "blocks": 34,
+        "block_windows": 450,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 38.2267,
+              "ci95": [
+                11.7083,
+                64.0465
+              ]
+            },
+            "fpr_pct": {
+              "point": 6.7795,
+              "ci95": [
+                4.9823,
+                8.5557
+              ]
+            },
+            "f1": {
+              "point": 0.1938,
+              "ci95": [
+                0.0545,
+                0.3064
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6168,
+              "ci95": [
+                0.4096,
+                0.807
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 38.5613,
+              "ci95": [
+                17.1006,
+                61.8107
+              ]
+            },
+            "fpr_pct": {
+              "point": 12.8775,
+              "ci95": [
+                11.5182,
+                14.4517
+              ]
+            },
+            "f1": {
+              "point": 0.1233,
+              "ci95": [
+                0.0414,
+                0.1998
+              ]
+            },
+            "roc_auc": {
+              "point": 0.7946,
+              "ci95": [
+                0.7207,
+                0.8584
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 53.7432,
+              "ci95": [
+                25.6753,
+                80.9321
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.3883,
+              "ci95": [
+                28.4957,
+                32.3574
+              ]
+            },
+            "f1": {
+              "point": 0.0825,
+              "ci95": [
+                0.0278,
+                0.1377
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6496,
+              "ci95": [
+                0.4668,
+                0.8236
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                3.8999,
+                8.3579
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                -0.0028,
+                0.149
+              ],
+              "share_adg_not_better": 0.034
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.4234,
+                0.0657
+              ],
+              "share_adg_not_better": 0.9135
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                21.3268,
+                26.0579
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0167,
+                0.2029
+              ],
+              "share_adg_not_better": 0.0045
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.1436,
+                0.1175
+              ],
+              "share_adg_not_better": 0.707
+            }
+          }
+        }
+      },
+      "thursday": {
+        "rows": 83812,
+        "attack_rows": 3186,
+        "blocks": 33,
+        "block_windows": 450,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 20.0565,
+              "ci95": [
+                4.1032,
+                39.5948
+              ]
+            },
+            "fpr_pct": {
+              "point": 2.3367,
+              "ci95": [
+                1.9067,
+                2.8011
+              ]
+            },
+            "f1": {
+              "point": 0.2239,
+              "ci95": [
+                0.0477,
+                0.3873
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6278,
+              "ci95": [
+                0.533,
+                0.7554
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 17.0433,
+              "ci95": [
+                3.6802,
+                35.5346
+              ]
+            },
+            "fpr_pct": {
+              "point": 11.856,
+              "ci95": [
+                10.8357,
+                12.9859
+              ]
+            },
+            "f1": {
+              "point": 0.0817,
+              "ci95": [
+                0.0167,
+                0.1613
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6717,
+              "ci95": [
+                0.6258,
+                0.7315
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 16.1959,
+              "ci95": [
+                4.8678,
+                31.5892
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.0139,
+              "ci95": [
+                28.3568,
+                31.538
+              ]
+            },
+            "f1": {
+              "point": 0.037,
+              "ci95": [
+                0.0096,
+                0.0684
+              ]
+            },
+            "roc_auc": {
+              "point": 0.5122,
+              "ci95": [
+                0.4727,
+                0.568
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                8.5218,
+                10.7049
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0028,
+                0.2847
+              ],
+              "share_adg_not_better": 0.0195
+            },
+            "roc_auc": {
+              "ci95": [
+                -0.1619,
+                0.0949
+              ],
+              "share_adg_not_better": 0.761
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                26.022,
+                29.2138
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.0392,
+                0.3285
+              ],
+              "share_adg_not_better": 0.0005
+            },
+            "roc_auc": {
+              "ci95": [
+                0.0428,
+                0.2074
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      },
+      "friday": {
+        "rows": 80636,
+        "attack_rows": 4233,
+        "blocks": 33,
+        "block_windows": 450,
+        "detectors": {
+          "adg": {
+            "tpr_pct": {
+              "point": 24.2618,
+              "ci95": [
+                13.8338,
+                34.7974
+              ]
+            },
+            "fpr_pct": {
+              "point": 3.0784,
+              "ci95": [
+                2.4684,
+                3.7614
+              ]
+            },
+            "f1": {
+              "point": 0.2698,
+              "ci95": [
+                0.1598,
+                0.38
+              ]
+            },
+            "roc_auc": {
+              "point": 0.6389,
+              "ci95": [
+                0.5732,
+                0.7111
+              ]
+            }
+          },
+          "packet_rate": {
+            "tpr_pct": {
+              "point": 20.9544,
+              "ci95": [
+                7.0204,
+                37.5038
+              ]
+            },
+            "fpr_pct": {
+              "point": 13.2141,
+              "ci95": [
+                12.0048,
+                14.6114
+              ]
+            },
+            "f1": {
+              "point": 0.1166,
+              "ci95": [
+                0.0373,
+                0.2138
+              ]
+            },
+            "roc_auc": {
+              "point": 0.481,
+              "ci95": [
+                0.3851,
+                0.5838
+              ]
+            }
+          },
+          "flow_counter": {
+            "tpr_pct": {
+              "point": 28.2069,
+              "ci95": [
+                15.4094,
+                43.4551
+              ]
+            },
+            "fpr_pct": {
+              "point": 30.7632,
+              "ci95": [
+                28.7347,
+                32.6568
+              ]
+            },
+            "f1": {
+              "point": 0.0825,
+              "ci95": [
+                0.0385,
+                0.1434
+              ]
+            },
+            "roc_auc": {
+              "point": 0.4371,
+              "ci95": [
+                0.3497,
+                0.5371
+              ]
+            }
+          }
+        },
+        "adg_vs_baseline": {
+          "packet_rate": {
+            "fpr_pct": {
+              "ci95": [
+                8.8122,
+                11.6823
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.101,
+                0.2068
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.1117,
+                0.2145
+              ],
+              "share_adg_not_better": 0.0
+            }
+          },
+          "flow_counter": {
+            "fpr_pct": {
+              "ci95": [
+                25.585,
+                29.6734
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "f1": {
+              "ci95": [
+                0.1112,
+                0.2524
+              ],
+              "share_adg_not_better": 0.0
+            },
+            "roc_auc": {
+              "ci95": [
+                0.1689,
+                0.2471
+              ],
+              "share_adg_not_better": 0.0
+            }
+          }
+        }
+      }
+    }
+  }
+}
