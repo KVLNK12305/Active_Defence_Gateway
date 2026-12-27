@@ -1,0 +1,13 @@
+
+host-windows: {'total': 91027, 'attack': 0, 'benign': 91027}
+  adg                          TPR=  0.00%  FPR=  6.206%  F1=0.0000  AUC=None
+  packet_rate_ge50             TPR=  0.00%  FPR= 15.171%  F1=0.0000  AUC=None
+  ovs_flow_counter_ge0.35      TPR=  0.00%  FPR= 32.395%  F1=0.0000  AUC=None
+  adg_on_sflow_1in64           TPR=  0.00%  FPR=  2.283%  F1=0.0000  AUC=None
+  adg_on_sflow_1in256          TPR=  0.00%  FPR=  1.238%  F1=0.0000  AUC=None
+  adg_on_sflow_1in1024         TPR=  0.00%  FPR=  0.602%  F1=0.0000  AUC=None
+  ADG FPR by action: {'DROP': 0.0, 'REDIRECT': 0.242, 'MIRROR': 5.964}
+
+episode detection (ADG vs packet-rate vs OVS flow-counter):
+
+wrote /home/kushal/Projects/Active_Defence_Gateway/results/cic_ids2017/final/monday

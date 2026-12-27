@@ -1,0 +1,704 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{Images/}}
+% Red placeholder for results still being produced; must be empty before submission.
+\newcommand{\pending}[1]{\textcolor{red}{\textbf{[PENDING: #1]}}}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\title{ADG: Combining eBPF/XDP Behavioral Telemetry with Stateful OpenFlow Enforcement and Active Deception in SDN
+\thanks{*Corresponding author: Dr N Radhika}
+}
+
+\author{\IEEEauthorblockN{Venkata Lakshmi Narasimha Kushal Kurapati}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Coimbatore}\\
+Amrita Vishwa Vidyapeetham, India \\
+cb.sc.u4cse23525@cb.students.amrita.edu}
+\and
+\IEEEauthorblockN{Hari Prasath K}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Coimbatore}\\
+Amrita Vishwa Vidyapeetham, India \\
+cb.sc.u4cse23515@cb.students.amrita.edu}
+\and
+\IEEEauthorblockN{K S S Karthik}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Coimbatore}\\
+Amrita Vishwa Vidyapeetham, India \\
+cb.sc.u4cse23562@cb.students.amrita.edu}
+\and
+\IEEEauthorblockN{Anuj A}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Coimbatore}\\
+Amrita Vishwa Vidyapeetham, India \\
+cb.sc.u4cse23507@cb.students.amrita.edu}
+\and
+\IEEEauthorblockN{Harish J}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Coimbatore}\\
+Amrita Vishwa Vidyapeetham, India \\
+cb.sc.u4cse23517@cb.students.amrita.edu}
+\and
+\IEEEauthorblockN{Radhika N\textsuperscript{*}}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Amrita School of Computing, Coimbatore}\\
+Amrita Vishwa Vidyapeetham, India \\
+n\_radhika@cb.amrita.edu}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Software-defined networks enforce policy per flow, but OpenFlow switches keep no per-host behavioral state: a switch can match one packet's TCP flags, yet cannot tell that a host has spent the last few seconds sending mostly connection initiations or fanning out to many destinations. We present the Active Defense Gateway (ADG), which counts every packet at the switch ingress with an eBPF/XDP program, scores each source host every 2~s with a sample-guarded trust engine and a noisy-OR network-risk model, and maps the scores to OpenFlow actions: allow, mirror, drop, or transparent redirection to a tarpit or honeypot whose port rotates without breaking live sessions. On 360 held-out synthetic traces ADG reaches ROC-AUC 0.86 (95\% CI 0.82--0.90) with no false drops, against 0.65 for an OpenFlow flow-counter detector. On held-out CIC-IDS2017 days, evaluated once on a scorer frozen beforehand, ADG has the lowest false-positive rate (2.3--6.2\% of benign host-windows, none dropped, against 12--32\% for threshold baselines) and the highest F1, and detects FTP brute force and infiltration port scans, but it misses SSH brute force and application-layer attacks (ROC-AUC 0.76 and 0.63). In live Mininet/Open vSwitch experiments it detects 40 of 40 attacks with no false positives in 20 benign runs, cuts flood-induced \texttt{PacketIn} processing by 99\%, and keeps enforcement correct across scorer restarts and crashes. An isolated benchmark attributes most of the veth throughput loss to native XDP itself; ADG's processing adds 5.6\%. The implementation and evaluation harness are available at \url{https://github.com/KVLNK12305/Active_Defence_Gateway}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Software Defined Networking, eBPF, XDP, OpenFlow, Active Deception, Moving Target Defense, Behavioral Scoring
+\end{IEEEkeywords}
+
+\section{Introduction}
+Software-Defined Networking (SDN) centralizes forwarding control in a controller that programs switches with OpenFlow rules~\cite{mckeown2008openflow,kreutz2015sdn,radhika2019openflow}. Once an attacker is inside such a network, the most informative signals of reconnaissance and flooding are behavioral and span seconds rather than packets: the share of a host's TCP traffic that is connection initiations, the number of distinct hosts and ports it contacts, the rate of resets it emits, and the fraction of its packets that are fragments. Acting on these signals requires per-host state that is updated on every packet and remembered across quiet gaps.
+
+Existing SDN mechanisms provide this state only partially. OpenFlow~1.3 match fields cover L2--L4 headers but not TCP flags~\cite{openflow135}; OpenFlow~1.5 and Open vSwitch (OVS) extensions can match individual flags and fragments~\cite{openflow15,ovsfields}, but a match is a stateless per-packet predicate, and per-flow counters do not aggregate per-host ratios or fan-out. Sampled telemetry (sFlow~\cite{rfc3176} or IPFIX exported to a collector) is the standard way to obtain per-host statistics, but 1-in-$N$ sampling discards most of the evidence about hosts that send only tens of packets per window. Forwarding unmatched packets to the controller gives full visibility at the cost of saturating the control channel~\cite{shin2013avantguard,wang2015floodguard}. Conversely, eBPF/XDP programs count and filter at line rate in the kernel~\cite{hoiland2018express}, but on their own act on a single host and cannot express network-wide policy such as redirecting a suspicious source to a decoy.
+
+ADG combines the two sides. An XDP program on the switch ingress port counts every packet per source IPv4 address and streams TCP control events, without altering or dropping traffic. A userspace scorer converts these counters into a trust score and a network-risk score every 2~s, and OpenFlow controllers translate the scores into graded actions in OVS~\cite{ovs2015}: allow, mirror to an inspector, drop, or redirect to a tarpit or honeypot (Fig.~\ref{fig:adg_architecture}). ADG targets L3/L4 behavior; application-layer attacks carried in well-formed TCP sessions are out of scope and are quantified as such in our evaluation.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{Images/adg_architecture.png}
+\caption{Three-plane ADG architecture separating the \texttt{adg-xdp} Scoring Plane and co-located OS-Ken SDN Control Plane across pinned \texttt{bpffs} maps over a virtual \texttt{veth} XDP + OVS~4.0 Data Plane.}
+\label{fig:adg_architecture}
+\end{figure*}
+
+This paper makes four contributions:
+\begin{enumerate}
+\item \textbf{A per-host scoring pipeline for SDN enforcement.} Sample floors suppress ratio false alarms on small bursts, continuous penalty ramps replace step thresholds, an asymmetric EWMA retains penalties across quiet gaps, and noisy-OR fusion combines destination fan-out, port breadth, connection failures, and traffic centrality into a risk score (Section~\ref{sec:design}).
+\item \textbf{Safe coupling between scorer and controllers.} Controllers read scores directly from pinned kernel maps, hold the last valid decision for at most 30~s when the scorer's heartbeat goes stale, and fail closed afterwards; tuple-cache deduplication and rule quotas protect the control plane from floods (Sections~\ref{sec:design}--\ref{sec:impl}).
+\item \textbf{Transparent deception with session-preserving rotation.} Two-way NAPT redirects suspicious sources to a tarpit or honeypot while preserving the production server's identity and preventing MAC-table poisoning, and a moving-target mechanism rotates decoy ports without breaking established sessions (Section~\ref{sec:design}).
+\item \textbf{An evaluation on synthetic, public, and live traffic.} Held-out synthetic calibration with ablation, parameter sensitivity, and confidence intervals; a public-trace evaluation on CIC-IDS2017 against packet-rate, OpenFlow flow-counter, and sFlow-sampled baselines, in which held-out days are evaluated once on a scorer frozen beforehand, that also shows where the synthetic calibration does not transfer; and live kernel/OVS experiments covering detection, control-plane load, restart and crash recovery, controller takeover, deception, and XDP overhead (Section~\ref{sec:eval}).
+\end{enumerate}
+
+Section~\ref{sec:threat_model} states the threat model, Section~\ref{sec:related} reviews related work, Sections~\ref{sec:design} and~\ref{sec:impl} describe the design and implementation, Section~\ref{sec:eval} reports the evaluation, and Sections~\ref{sec:limits} and~\ref{sec:conclusion} discuss limitations and conclude.
+
+\section{Background and Threat Model}
+\label{sec:threat_model}
+
+\subsection{Trust Model and Identity Assumptions}
+ADG operates on managed L2/L3 OpenFlow segments with XDP attached to monitored ingress switch ports and OS-Ken controllers connected over trusted management links. The Linux eBPF verifier, pinned \texttt{bpffs} maps, local daemon heartbeat, and controller hosts lie inside the Trusted Computing Base (TCB). Crucially, ADG indexes all state strictly by source IPv4 address rather than cryptographic host identity or 802.1X credentials; it provides network-layer anomaly containment and deception, not Zero Trust authentication.
+
+\subsection{Adversarial Vectors and Trade-Offs}
+We consider network-connected attackers mounting single-target SYN floods, horizontal multi-host/multi-port scans, IPv4 fragmentation floods, pulsing bursts, ACK-padded evasion, and controller-flood attacks:
+\begin{itemize}
+\item \textbf{Source IP Spoofing:} Because kernel maps are keyed by source IPv4 address, an on-link attacker spoofing a victim's IP with fragments can induce a priority-200 \texttt{DROP} against that victim unless upstream port security (e.g., hypervisor MAC/IP binding or BCP~38) enforces anti-spoofing.
+\item \textbf{Map \& Control-Plane Exhaustion:} Spoofed source floods target kernel BPF maps, OVS wildcard tables~\cite{curtis2011devoflow}, and controller CPU. ADG caps BPF maps at 10,240 hosts (pruning $\ge 60\,\text{s}$ idle trusted entries at 80\% occupancy), bounds active switch IP rules and tracked hosts, pins per host, and deduplicates repeat table-miss flows.
+\item \textbf{Ratio Evasion \& L7 Attacks:} Diluting malicious SYNs with junk ACKs reduces $\rho_{\text{SYN}}$ below threshold unless paired with volumetric limits; similarly, fewer than 20 TCP packets in a two-second scoring window below the $N_{\text{tcp}} \ge 20$ sample floor or established L7 HTTP floods evade L3/L4 header heuristics.
+\item \textbf{Benign Edge-Case False Positives:} Unguarded ratio checks penalize short health checks and server \texttt{SYN+ACK}s, while an abrupt 5\% fragmentation cutoff blackholes constrained-MTU tunnels. ADG pairs \texttt{SYN \&\& !ACK} filtering and sample floors with a graduated fragmentation ladder and configurable tunnel CIDR allow-listing.
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+Network defenses span SDN control-plane extensions, hardware/eBPF datapaths, and deception (Table~\ref{tab:comparison}). Classic host-baseline anomaly detection~\cite{denning1987ids}, DDoS taxonomies~\cite{mirkovic2004survey}, hybrid machine-learning DDoS and anomaly predictors for SDN and SD-IoT~\cite{radhika2024ddos,radhika2025anomaly}, trust-based deep-learning attack detection~\cite{menon2022trust}, and signature engines like Snort~\cite{roesch1999snort} motivated SDN-integrated IPS designs such as SnortFlow~\cite{xing2013snortflow} and modular policy composition in FRESCO~\cite{shin2013fresco}. Detection from SDN flow statistics dates back to classifying OpenFlow counters with self-organizing maps~\cite{braga2010lightweight} and to reimplementing threshold-random-walk, rate-limiting, and entropy detectors in the controller~\cite{mehdi2011revisiting}; Giotis et al.\ detect anomalies on sFlow samples and mitigate them with OpenFlow rules~\cite{giotis2014combining}, and surveys catalogue such detectors and the attacks they target~\cite{bhuyan2014network,yan2016sdn}. These designs poll per-flow counters or sample packets, whereas ADG counts every packet in the kernel and keeps per-host state across windows. The scan-detection literature also shows why connection outcomes matter: threshold random walk flags a source by the fraction of its connection attempts that fail~\cite{jung2004fast}, and stealthy scans become visible only when sparse events are correlated over time~\cite{staniford2002practical}. To shield SDN control channels from saturation, AVANT-GUARD~\cite{shin2013avantguard} offloads TCP SYN proxies to switches, FloodGuard~\cite{wang2015floodguard} buffers and rate-limits unmatched flows via data-plane proxies, and SPHINX~\cite{dhawan2015sphinx} validates control-plane flow graphs incrementally.
+
+At high packet rates, XDP drops floods before socket allocation~\cite{hoiland2018express}, with per-packet costs characterized in~\cite{scholz2018performance,vieira2020fast}, in-kernel sketches summarize heavy hitters~\cite{miano2023sketching}, and edge filters block IoT floods~\cite{tolay2025ebpf}, whereas Cilium~\cite{cilium2023} enforces container identities via \texttt{cgroup}/\texttt{tc}. P4 switch systems including Poseidon~\cite{zhang2020poseidon} and Jaqen~\cite{liu2021jaqen} achieve multi-Tbps volumetric DDoS defense inline on programmable ASICs, which software OVS bridges cannot match. Finally, OF-RHM~\cite{jafarian2012ofrhm} and moving target defenses~\cite{jajodia2011mtd} mutate virtual IPs at switches, while virtual honeypots~\cite{provos2004virtual} and HoneyMix~\cite{han2016honeymix} steer threats toward decoys via OpenFlow selection without coupling kernel eBPF telemetry to session-pinned socket migration.
+
+\begin{table*}[t]
+\centering
+\caption{Comparison of ADG Against Related SDN Security, Programmable Datapath, and Deception Systems.}
+\label{tab:comparison}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{System} & \textbf{Telemetry / Sensor} & \textbf{Enforcement} & \textbf{Rate / Scope} & \textbf{Identity Basis} & \textbf{Control Flood Shield} & \textbf{Deception / MTD} & \textbf{Limitation} \\
+\midrule
+FRESCO / SnortFlow~\cite{shin2013fresco,xing2013snortflow} & OpenFlow / Tap + Snort & OpenFlow Rules & Software / IDS Copy & IP / Signature & None / External & External & Mirror latency, controller bottleneck \\
+AVANT-GUARD / FloodGuard~\cite{shin2013avantguard,wang2015floodguard} & Modified Switch / Proxy & OpenFlow + Trigger & Data-Plane Proxy & Flow / IP & TCP Proxy / Cache & None & Requires switch modifications or proxy \\
+SPHINX~\cite{dhawan2015sphinx} & OpenFlow Msg Stream & Controller Alerts & Control Plane & Topology / Flow & Detects Control Attacks & None & Protects topology/control, no L4 deception \\
+Poseidon / Jaqen~\cite{zhang2020poseidon,liu2021jaqen} & P4 In-Switch Registers & P4 ASIC Pipeline & Multi-Tbps Line Rate & L3/L4 Sketches & Line-Rate Mitigation & None & Requires P4 hardware switches \\
+eBPF / Cilium~\cite{hoiland2018express,tolay2025ebpf,cilium2023} & XDP / TC / cgroup & Kernel eBPF & Per-Host / Pod & IP or K8s Identity & Kernel Drop & None & Single-node / pod scope; no OVS NAPT \\
+OF-RHM / HoneyMix~\cite{jafarian2012ofrhm,han2016honeymix} & Flow / Honeynet Logs & OpenFlow Rewrite & SDN Switch Fabric & Dynamic vIP / IP & N/A & vIP Mutation / Honeynet & Decoupled from eBPF behavioral telemetry \\
+\textbf{ADG (This Work)} & \textbf{Passive XDP + Perf} & \textbf{OpenFlow 1.3 (OVS)} & \textbf{Software veth/OVS} & \textbf{Source IPv4 Only} & \textbf{L3/L4 Dedup + Quotas} & \textbf{2-Way NAPT + Pinned MTD} & \textbf{Unauthenticated IPv4; no ASIC speed} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\section{System Design}
+\label{sec:design}
+
+\subsection{Observation and Sample-Guarded Profiling}
+The XDP ingress program tracks eight counters per IPv4 source in \texttt{HOST\_STATS}: packets, bytes, TCP, UDP, ICMP, pure connection-initiation \texttt{SYN} (\texttt{SYN \&\& !ACK}), IPv4 fragments (More-Fragments flag or non-zero offset), and monotonic timestamp. Excluding \texttt{SYN+ACK} avoids penalizing listening servers. TCP \texttt{SYN}, \texttt{FIN}, and \texttt{RST} frames also emit metadata records over \texttt{FLOW\_EVENTS}. Frames failing Ethernet/IPv4 bounds checks return \texttt{XDP\_PASS} for fail-open L2/ARP/IPv6 compatibility, assuming edge port anti-spoofing upstream.
+
+Every $\tau_w = 2\,\text{s}$, the Rust profiler computes window counter deltas $\delta$ and derives host activity class $A \in \{\text{Idle}: 0, \text{Low}: 1\text{--}49, \text{Medium}: 50\text{--}499, \text{High}: \ge 500\text{ pkts}\}$. Let $N_{\text{pkt}}, N_{\text{tcp}}, N_{\text{syn}}, N_{\text{frag}}$ denote window counts, with $\rho_{\text{SYN}} = N_{\text{syn}} / N_{\text{tcp}}$ and $\rho_{\text{Frag}} = N_{\text{frag}} / N_{\text{pkt}}$. To prevent small-sample bursts from triggering ratio false alarms:
+\begin{itemize}
+\item \textbf{SYN Behavior:} \texttt{Normal} if $N_{\text{tcp}} < 20$; else \texttt{Normal} ($\rho_{\text{SYN}} < 0.05$), \texttt{Moderate} ($0.05 \le \rho_{\text{SYN}} < 0.20$), or \texttt{Aggressive} ($\rho_{\text{SYN}} \ge 0.20$). Because XDP only counts TCP frames as \texttt{SYN} ($N_{\text{syn}} \le N_{\text{tcp}}$), $N_{\text{tcp}} < 20$ strictly bounds single-window SYN evasion without redundancy.
+\item \textbf{Frag Behavior:} \texttt{Normal} if allow-listed via \texttt{FragAllowlist} (CIDR list) or ($N_{\text{pkt}} < 10$ and $N_{\text{frag}} < 5$) or $\rho_{\text{Frag}} \le 0.05$; \texttt{Moderate} for $0.05 < \rho_{\text{Frag}} \le 0.20$; and \texttt{Severe} for $\rho_{\text{Frag}} > 0.20$.
+\end{itemize}
+
+\subsection{Smooth Continuous Trust and Asymmetric EWMA}
+To eliminate boundary cliffs at $\rho_{\text{SYN}} = 0.05$ and $\rho_{\text{Frag}} = 0.05$---where an earlier step rule jumped straight from 0 to $-65$ (\texttt{DROP}) at 5.1\% fragmentation---ADG evaluates continuous penalty ramps $\Delta_{\text{SYN}}, \Delta_{\text{Frag}} \le 0$ anchored at zero at 0.05:
+{\scriptsize
+\begin{equation}
+\Delta_{\mathrm{SYN}} =
+\begin{cases}
+0, & \text{Norm./Unk.}, \\
+-\mathrm{round}\!\left(\frac{30[\mathrm{clip}(\rho_{\mathrm{SYN}},0.05,0.20)-0.05]}{0.15}\right), & \text{Mod.}, \\
+-\mathrm{round}\!\left(31+\frac{29[\mathrm{clip}(\rho_{\mathrm{SYN}},0.20,0.80)-0.20]}{0.60}\right), & \text{Aggr.},
+\end{cases}
+\label{eq:syn_pen}
+\end{equation}
+\begin{equation}
+\Delta_{\mathrm{Frag}} =
+\begin{cases}
+0, & \text{Norm./Allow.}, \\
+-\mathrm{round}\!\left(\frac{60[\mathrm{clip}(\rho_{\mathrm{Frag}},0.05,0.20)-0.05]}{0.15}\right), & \text{Mod.}, \\
+-\mathrm{round}\!\left(61+\frac{34[\mathrm{clip}(\rho_{\mathrm{Frag}},0.20,0.50)-0.20]}{0.30}\right), & \text{Sev.},
+\end{cases}
+\label{eq:frag_pen}
+\end{equation}
+}
+\begin{equation}
+T_{\text{raw}} = \operatorname{clamp}\!\left(100 + \Delta_{\text{SYN}} + \Delta_{\text{Frag}},\, 0,\, 100\right).
+\label{eq:traw}
+\end{equation}
+Mild MTU fragmentation (e.g., 6\%--11\%) receives only a gentle trust reduction ($T \in [76, 96]$), moderate fragmentation (13\%--20\%) escalates to inspection/deception (\texttt{REDIRECT}, or \texttt{MIRROR} when configured) before dropping, and heavy floods ($>20\%$) map into Untrusted \texttt{DROP} ($T < 40$). \texttt{TrustTracker} updates $T_k$ per cycle $k$ (Algorithm~\ref{alg:trust}) with instant downward tracking and activity-modulated upward smoothing $\gamma_{\text{up}} \in \{0.35, 0.20, 0.12\}$ for Medium/High, Low, and Idle activity, retaining pulsing penalties over quiet intervals.
+
+\begin{algorithm}[t]
+\caption{Continuous Trust Scoring and Asymmetric EWMA}
+\label{alg:trust}
+\begin{algorithmic}[1]
+\REQUIRE Window $(N_{\text{pkt}}, N_{\text{tcp}}, N_{\text{syn}}, N_{\text{frag}})$, activity $A$, allow-list, prior $T_{k-1}$
+\ENSURE Published host trust $T_k \in [0, 100]$
+\STATE Classify sample-guarded SYN and graduated Frag tier
+\STATE Compute $\Delta_{\text{SYN}}, \Delta_{\text{Frag}}, T_{\text{raw}}$ via (\ref{eq:syn_pen})--(\ref{eq:traw})
+\IF{$T_{k-1}$ exists \textbf{and} $T_{\text{raw}} > T_{k-1}$}
+    \STATE Choose $\gamma_{\text{up}} \leftarrow 0.35$ (Med/High), $0.20$ (Low), or $0.12$ (Idle)
+    \STATE $T_k \leftarrow \operatorname{round}\!\left((1 - \gamma_{\text{up}})\,T_{k-1} + \gamma_{\text{up}}\,T_{\text{raw}}\right)$
+\ELSE
+    \STATE $T_k \leftarrow T_{\text{raw}}$ \COMMENT{Instant penalty assignment}
+\ENDIF
+\RETURN $T_k$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Sample-Gated Noisy-OR Network Risk}
+Per-CPU \texttt{tokio} workers drain \texttt{FLOW\_EVENTS} into a 30~s sliding \texttt{FlowTable} (10,000-flow cap) and directed \texttt{SecurityGraph} $\mathcal{G} = (\mathcal{V}, \mathcal{E})$. For host $v$, let $n_{\text{ip}}$, $n_{\text{port}}$, $n_{\text{rst}}$, $n_{\text{flow}}$, and $n_{\text{ev}}$ denote unique destinations, unique ports, \texttt{RST}s observed in either direction on connections that $v$ opened (a \texttt{SYN} without \texttt{ACK} from $v$), active flows, and TCP control events in the $\tau_{\text{flow}} = 30\,\text{s}$ window, and define weighted out-degree $D_{\text{out}} = \sum_{e=(v,\cdot)\in\mathcal{E}} \text{byte\_count}(e)$ as the sum of outgoing graph-edge byte counts over active 30~s edges, where each edge sums the IPv4 packet lengths (\texttt{tot\_len}) of sampled \texttt{SYN}, \texttt{FIN}, and \texttt{RST} control frames delivered via \texttt{FLOW\_EVENTS} (distinct from all-packet volume in \texttt{HOST\_STATS}):
+{\small
+\begin{align}
+u_{\text{dest}} &= \mathbb{I}[n_{\text{ip}} > 2] \cdot \operatorname{clip}\!\left(\frac{n_{\text{ip}}}{\max(n_{\text{flow}},1)} \cdot \frac{n_{\text{ip}} - 2}{12},\, 0,\, 1\right), \\
+u_{\text{port}} &= \mathbb{I}[n_{\text{port}} \ge 5 \wedge n_{\text{ev}} > 0] \cdot \operatorname{clip}\!\left(\frac{n_{\text{port}}}{n_{\text{ev}}} \cdot \frac{n_{\text{port}} - 4}{20},\, 0,\, 1\right), \\
+u_{\text{fail}} &= \mathbb{I}[n_{\text{rst}} \ge 5 \wedge n_{\text{flow}} > 0] \cdot \operatorname{clip}\!\left(\frac{n_{\text{rst}}}{n_{\text{flow}}},\, 0,\, 1\right), \\
+u_{\text{cent}} &= \operatorname{clip}\!\left(\frac{D_{\text{out}}}{12{,}000},\, 0,\, 1\right).
+\end{align}
+}
+Attributing a reset to the host that opened the connection follows the failed-connection evidence used in scan detection~\cite{jung2004fast,staniford2002practical}: a refused or aborted attempt counts against its initiator, while resets that a host sends as a responder, such as a server refusing clients or a scan victim answering probes, do not count against it. An earlier version charged every reset to its sender; Section~\ref{sec:cic} reports both.
+Each indicator is gated against benign 1--2 server traffic and fused using asymmetric noisy-OR sensitivity parameters $\omega = (0.85, 0.88, 0.82, 0.40)$. The three primary anomaly weights $(\omega_{\text{dest}}, \omega_{\text{port}}, \omega_{\text{fail}}) = (0.85, 0.88, 0.82)$ sit strictly above the $0.80$ \texttt{MIRROR} cutoff so any saturated scan, fan-out, or \texttt{RST} signal escalates clear of rounding boundaries, whereas centrality weight $\omega_{\text{cent}} = 0.40$ is intentionally bounded below $0.80$ so high control-byte volume acts only as a corroborating amplifier and cannot escalate benign transfers alone:
+\begin{multline}
+R = 1 - (1 - \omega_{\text{dest}} u_{\text{dest}})(1 - \omega_{\text{port}} u_{\text{port}}) \\
+\times (1 - \omega_{\text{fail}} u_{\text{fail}})(1 - \omega_{\text{cent}} u_{\text{cent}}),
+\label{eq:noisy_or}
+\end{multline}
+writing $R_{100} = \lfloor 100 R \rfloor \in [0, 100]$ to \texttt{HOST\_RISK}.
+
+\subsection{OpenFlow Enforcement, Freshness Holds, and Deception}
+Each controller reads the trust and risk maps directly with read-only \texttt{bpf()} calls and applies the policy in Table~\ref{tab:actions}. Trust selects the primary tier, and a risk score $R_{100} \ge 80$ escalates \texttt{ALLOW} to \texttt{MIRROR} without overriding \texttt{REDIRECT} or \texttt{DROP}. Controllers check the scorer's liveness through an atomically written heartbeat that records its incarnation, generation, kernel map IDs, and timestamps. If the heartbeat is older than 5~s or the maps have been replaced, the last valid decision for each host is held for at most $\tau_{\text{hold}} = 30\,\text{s}$; after that the controller falls back to \texttt{DROP} when trust is unavailable and to \texttt{MIRROR} when only risk is unavailable. Equal-role controllers suppress repeated table-miss notifications with a 1~s cache of L3/L4 tuples (at most 4,096 entries, evicting the oldest half when full). Mirror rules forward traffic normally and copy its first 128~bytes to the controller, whose inspector examines at most 20 copies per second and installs a 60~s \texttt{DROP} override on severe TCP flag anomalies (XMAS, Null, SYN-FIN) or suspicious application-layer strings.
+
+Hosts with $T_{\text{redirect\_min}} \le T \le 69$ are redirected when deception is enabled (default $T_{\text{redirect\_min}} = 40$, configurable within $[40, 69]$). Redirection applies only to traffic aimed at the protected service $(d_{\text{prod}}, p_{\text{prod}})$; control-plane ports, ARP, IGMP, loopback, the gateway, and the honeypot itself are always excluded. For in-scope traffic the controller installs a pair of priority-150 NAPT rules:
+{\small
+\begin{align}
+\mathcal{M}_{\text{fwd}} &: (s_{\text{ip}}, d_{\text{prod}}, p_{\text{prod}}) \xrightarrow{\text{dst}} (\text{mac}_{\text{hp}}, d_{\text{hp}}, p_{\text{hp}}, \text{out}:\text{port}_{\text{hp}}), \\
+\mathcal{M}_{\text{rev}} &: (d_{\text{hp}}, s_{\text{ip}}, p_{\text{hp}}) \xrightarrow{\text{src}} (\text{mac}_{\text{prod}}, d_{\text{prod}}, p_{\text{prod}}, \text{out}:\text{port}_{\text{client}}).
+\end{align}
+}
+The reverse rule outputs explicitly to the client's learned port rather than using normal L2 forwarding, so the production server's MAC address is never learned on the honeypot port. Redirected connections terminate at a single-threaded event-loop TCP tarpit or at a low-interaction HTTP honeypot that presents an Apache banner. During decoy-port rotation, the moving-target manager pins every established 5-tuple with a priority-160 rule, so existing sessions keep their original decoy while new connections move to the next one.
+
+When deception is disabled, or $40 \le T < T_{\text{redirect\_min}}$, the host is mirrored instead (priority~120). Traffic from a redirect-tier host that is \emph{not} aimed at the protected service is forwarded with a one-shot packet-out rather than a flow rule, so the NAPT rules stay scoped to the protected service. Because each such packet reaches the controller, packet-outs are rate-limited per source (10/s) and globally (100/s), with the per-source limit applied first so that one scanner cannot starve other hosts. Two costs remain without switch-side rules or OpenFlow meters: these packets are still parsed and logged by the controller before the rate limiter discards them, and they bypass the mirror inspector (Section~\ref{sec:limits}).
+
+\begin{table}[t]
+\centering
+\caption{OpenFlow~1.3 Policy Precedence and Fail-Closed Actions.}
+\label{tab:actions}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Condition} & \textbf{Action} & \textbf{Priority} \\
+\midrule
+$T \ge 70,\ R_{100} < 80$ & \texttt{ALLOW} (L2 flow) & 1 \\
+$T \ge 70,\ R_{100} \ge 80$ (or Risk UNAVAILABLE) & \texttt{MIRROR} (OVS + \texttt{MirrorInspector}) & 120 \\
+$T_{\text{redirect\_min}} \le T \le 69$ (deception enabled, in-scope)$^{\mathrm{a}}$ & \texttt{REDIRECT} (2-way NAPT / MTD pin) & 150 / 160 \\
+$T_{\text{redirect\_min}} \le T \le 69$ (deception enabled, out-of-scope)$^{\mathrm{b}}$ & \texttt{BYPASS / PACKETOUT} (no \texttt{FlowMod}) & Table-miss (0) \\
+$40 \le T \le 69$ (deception disabled, or $T < T_{\text{redirect\_min}}$) & \texttt{MIRROR} (OVS + \texttt{MirrorInspector}) & 120 \\
+$T < 40$ (or Trust UNAVAILABLE / IDS override) & \texttt{DROP} (per-IPv4 source) & 200 \\
+\bottomrule
+\multicolumn{3}{@{}l@{}}{\scriptsize $^{\mathrm{a}}$ Default $T_{\text{redirect\_min}}=40$, runtime-validated in $[40, 69]$ via \texttt{ADG\_REDIRECT\_MIN}.} \\
+\multicolumn{3}{@{}l@{}}{\scriptsize $^{\mathrm{b}}$ 1/s per tuple; capped at 10/s per src, 100/s global (\texttt{ADG\_BYPASS\_*}); misses hit controller.}
+\end{tabular}}
+\end{table}
+
+\section{Implementation Details}
+\label{sec:impl}
+ADG runs on Arch Linux (Linux~6.18.65, 16~cores, 15~GiB RAM) using Aya-eBPF~\cite{aya2024}, Rust~1.95.0, Python~3.10.21, OS-Ken OpenFlow~1.3~\cite{ryu2023}, OVS~4.0.0~\cite{ovs2015}, and Mininet~2.3.1b4~\cite{lantz2010mininet}. In virtualized Mininet tests, \texttt{ip -d link} confirms driver-level virtual Ethernet XDP attachment (\texttt{prog/xdp jited} on \texttt{veth}), distinct from both \texttt{xdpgeneric} and physical NIC DMA rings. System constants and quotas appear in Table~\ref{tab:params}.
+
+\begin{table}[t]
+\centering
+\caption{Implemented ADG Guard Thresholds, Quotas, and Timers.}
+\label{tab:params}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Configured Value} \\
+\midrule
+BPF Map Cap & 10,240 hosts (80\% watermark, $\ge 60\,\text{s}$ idle prune) \\
+Window / FlowTable TTL & $\tau_w = 2\,\text{s}$; 10,000-flow cap, $\tau_{\text{flow}} = 30\,\text{s}$ \\
+SYN / Frag Sample Floors & $N_{\text{tcp}} \ge 20$; $N_{\text{pkt}} \ge 10$ or $N_{\text{frag}} \ge 5$ ($<10 \wedge <5$ exempt) \\
+EWMA Upward Rate $\gamma_{\text{up}}$ & $0.35$ (Med/High), $0.20$ (Low), $0.12$ (Idle) \\
+Noisy-OR Parameters & $\omega = (0.85, 0.88, 0.82, 0.40)$; $D_{\text{out}}$ norm $12{,}000\,\text{B}$ \\
+Risk Sample Gates & $n_{\text{ip}} > 2$, $n_{\text{port}} \ge 5$, $n_{\text{rst}} \ge 5$ \\
+Heartbeat Stale / Hold & $\tau_{\text{stale}} = 5\,\text{s}$; $\tau_{\text{hold}} = 30\,\text{s}$ max \\
+Switch / Host / Pin Quotas & $1{,}000$ IP rules/dpid; $4{,}096$ hosts; $256$ pins/host \\
+OpenFlow Rule & Cookie \texttt{0xAD60001}; 60~s idle timeout \\
+Dedup / Bypass / IDS Caps & $1.0\,\text{s}$ (4,096 keys, half-evict); $10$/$100$ pps bypass; $20\,\text{pkt/s}$ IDS \\
+Tarpit / MTD Defaults & Backlog $\ge 512$ ($2C_{\max}$), 5~s/15~s hold; 1~s cooldown \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Experimental Evaluation}
+\label{sec:eval}
+
+\subsection{Evaluation Scope and Research Questions}
+We evaluate ADG across five research questions: \textbf{RQ1} (held-out detection accuracy, unique-threshold ROC/PR/AP sweeps, component ablation across $n=360$ traces, plus 60 live Mininet trials comprising 40 attack and 20 benign runs); \textbf{RQ2} (live Mininet controller CPU deduplication separating OVS-received, app-deduped, and processed/logged events); \textbf{RQ3} (\texttt{MockSwitch} and loopback scaling bounds including quota-relaxed MTD stress tests alongside live 3-host OpenFlow deception and \texttt{tcpdump} MTD verification); and \textbf{RQ4} (isolated-\texttt{veth} kernel XDP parser checks, \texttt{veth} throughput/OVS rule-depth overhead, 30~s hold resiliency under restart/\texttt{SIGKILL}, spoof quota capping, 30-run NI event parity on \texttt{s1-eth1}, and co-located multi-controller recovery); and \textbf{RQ5} (public-trace detection on CIC-IDS2017, with two development days and three held-out days, against packet-rate, flow-counter, and sFlow-sampled baselines). Offline calibration (\texttt{adg-replay}) exercises compiled Rust scoring over multi-window counters plus Scapy PCAPs, while live suites execute real kernel \texttt{adg-xdp} and OVS~4.0 bridges (hardware NIC DMA rings, physical switch ASIC TCAM, and multi-host controller clusters lie outside testbench scope).
+
+\subsection{RQ1: Held-Out Calibration, Baselines, and Ablation}
+To avoid tuning on evaluation traces, we use disjoint seeds for dev threshold tuning (\texttt{seed=1001}) and held-out testing (\texttt{seed=20261129}, 20 trials across 18 balanced classes, $n=360$; positive attack label $y=1$, $n=180$ in \texttt{F--J, M--O, Q}; negative benign label $y=0$, $n=180$ in \texttt{A, A2, B--E, K, K2, L}), including an explicit allow-list class (\texttt{K2}), adversarial ACK-padding (\texttt{M}), L7 slow-drip (\texttt{N}), low-rate sub-threshold evasion (\texttt{O}), and ratio-evading horizontal sweep (\texttt{Q}). Three dev-tuned baselines isolate ADG's value over alternatives: \textbf{OVS Flow-Counter} ($\min(1, \max(n_{\text{flow}}/25, N_{\text{pkt}}/800))$, dev-tuned $\ge 0.35$), \textbf{Stateful EWMA (Raw)} ($(100 - T_{\text{EWMA}})/100$ on unguarded \texttt{SYN|SYNACK}, dev-tuned $\ge 0.30$), and best-F1 \textbf{Packet-Rate Threshold} (dev-tuned $\ge 50$~pkt/2~s). For ROC-AUC, trapezoidal PR-AUC, and Average Precision (AP) evaluation (Fig.~\ref{fig:detection_comparison}, left), ADG's continuous anomaly score is $S_{\text{ADG}} = \max((100 - T)/100,\, R_{100}/100) \in [0, 1]$ (where larger $S_{\text{ADG}}$ indicates stronger attack likelihood and the discrete action rule $a \ne \text{ALLOW}$ corresponds to $T \le 69 \vee R_{100} \ge 80$). Curves sweep all unique observed score thresholds in descending order ($42$ thresholds with $5$ mixed-label tie groups for $S_{\text{ADG}}$, $123$ for OVS Flow-Counter, $7$ for Stateful EWMA, $196$ for Packet-Rate), grouping ties jointly per unique score value (permutation-invariant vs.\ sample-level ordering; matching tie-aware Mann-Whitney~U ROC-AUC identically), integrating ROC chronologically from $(0,0)$ to $(1,1)$, trapezoidal PR-AUC from anchor $(0,1)$ across chronological $(R_k, P_k)$ points, and stepwise $\text{AP} = \sum_k (R_k - R_{k-1}) P_k$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{Images/detection_baseline_comparison.png}
+\caption{Compiled-Rust offline evaluation on the held-out test split ($n=360$ traces, 18 classes). Left: unique-threshold ROC curves ($S_{\text{ADG}}$ vs.\ baselines across all unique scores). Right: incremental Rust component ablation showing overall TPR, any-action FPR, F1$\times$100, and zero \texttt{DROP} blackholes.}
+\label{fig:detection_comparison}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Held-Out Calibration Comparison ($n=360$), Rust Component Ablation, and Per-Class Action Breakdown.}
+\label{tab:offline_cal}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Model / Component Stage} & \textbf{Evaluated Scope / Operating Rule} & \textbf{TPR [\%]} & \textbf{FPR [\%]} & $\mathbf{FPR_{DROP}}$ \textbf{[\%]} & \textbf{Precision [\%]} & \textbf{F1 / ROC-AUC / PR-AUC / AP} \\
+\midrule
+1. Raw Unguarded & Memoryless \texttt{SYN|SYNACK} $\ge 0.20$ / frag $>5\%$ & 55.56 & 39.44 & --- & 58.48 & 0.5698 / --- / --- / --- \\
+2. +\texttt{SYN\&\&!ACK} + Guards + Ladder & Sample floors, allow-list, no EWMA/Risk & 44.44 & 9.44 & \textbf{0.0} & 82.47 & 0.5776 / --- / --- / --- \\
+3. +Asymmetric EWMA & Adds Activity-modulated EWMA, no Risk & 55.56 & 9.44 & \textbf{0.0} & 85.47 & 0.6734 / --- / --- / --- \\
+\textbf{4. Full ADG (+Noisy-OR Risk)} & \textbf{Complete compiled Rust pipeline} & \textbf{66.67} & \textbf{9.44} & \textbf{0.0} & \textbf{87.59} & \textbf{0.7571 / 0.8596 / 0.8969 / 0.8858} \\
+\midrule
+OVS Flow-Counter (Dev-Tuned) & OpenFlow flow/pkt counts ($\ge 0.35$) & 61.11 & 22.22 & --- & 73.33 & 0.6667 / 0.6538 / 0.6790 / 0.6433 \\
+Stateful EWMA (Unguarded Raw) & Asymmetric EWMA on raw flags ($\ge 0.30$) & 66.67 & 39.44 & --- & 62.83 & 0.6469 / 0.5288 / 0.5125 / 0.5336 \\
+Packet-Rate Threshold (Best-F1) & Volumetric window threshold ($\ge 50$~pkts) & 62.78 & 77.78 & --- & 44.66 & 0.5219 / 0.4823 / 0.5066 / 0.5115 \\
+\midrule
+\multicolumn{7}{@{}l}{\textbf{Key Per-Class Highlights ($n=20$ each):} Clean Web/CDN/Bulk/Health/QUIC/Server-\texttt{SYN+ACK}/Allow-listed VPN (A--E, A2, K2): \textbf{0.0\%} ADG FPR vs.\ 20--100\% EWMA-Raw.} \\
+\multicolumn{7}{@{}l}{Non-allowlisted MTU 6--18\% (K): 50.0\% \texttt{REDIRECT}, \textbf{0.0\% \texttt{DROP}} (vs.\ 100\% EWMA-Raw). Reconnect bursts (L): 35.0\% \texttt{REDIRECT}. Pulsing (H @ +2~s): \textbf{100.0\%} ADG.} \\
+\multicolumn{7}{@{}l}{Padded horizontal sweep (Q): \textbf{100.0\% \texttt{MIRROR}} via Noisy-OR (0.0\% without Risk). Unmitigated evasion: ACK-pad (M), L7 (N), $<20$ TCP pkts/2~s (O): 0.0\% ADG.} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+Fig.~\ref{fig:detection_comparison} and Table~\ref{tab:offline_cal} demonstrate four takeaways: (1)~Without kernel \texttt{SYN \&\& !ACK} and fragmentation flags, OVS flow-counter heuristics reach ROC-AUC 0.6538 (trapezoidal PR-AUC 0.6790, AP 0.6433, 22.22\% FPR), confirming why stateful eBPF telemetry outperforms switch-counter rules alone; (2)~Asymmetric EWMA on unguarded flags suffers 39.44\% FPR across \texttt{SYN+ACK} servers and short health checks (ROC-AUC 0.5288); (3)~At its discrete operating point (120 TP, 17 FP, 163 TN, 60 FN), ADG separates severity by action---producing \textbf{0.0\% \texttt{DROP}} false blackholes even under 6\%--18\% non-allowlisted MTU fragmentation (\texttt{K}) and \textbf{0.0\%} total FP on allow-listed VPN traffic (\texttt{K2})---while achieving \textbf{9.44\%} overall \texttt{REDIRECT} FPR (from classes \texttt{K} and \texttt{L}), F1 0.7571, \textbf{0.8596} ROC-AUC, \textbf{0.8969} trapezoidal PR-AUC, and \textbf{0.8858} AP; and (4)~In-scope core workloads A--J ($n=200$) achieve 100.0\% TPR / 0.0\% FPR on those tested classes, whereas adversarial M, N, and O quantify the single-window evasion budget of fewer than 20 TCP packets in a two-second scoring window. Evaluating a pulsing burst across longer quiet gaps yields monotonic EWMA decay: $(T, R_{100})$ evolves from $(40, 89)$ \texttt{REDIRECT} at $+0\,\text{s}$ to $(47, 89)$ at $+2\,\text{s}$, $(68, 89)$ at $+10\,\text{s}$, $(83, 89)$ \texttt{MIRROR} via persistent FlowTable risk at $+20\,\text{s}$, and resets to $(91, 0)$ \texttt{ALLOW} once the 30~s risk window expires ($+30\,\text{s}$ and $+60\,\text{s}$, $T=99$). Real Ethernet PCAP ingestion (40-SYN sample) confirmed matching Rust classification ($T=40, R_{100}=88$, \texttt{REDIRECT}). Running the same unified Rust scorer live across 60 Mininet trials comprising 40 attack and 20 benign runs spanning six tested scenarios (Table~\ref{tab:live_summary}) yields 0/20 observed benign false positives ($T_{\text{obs,min}}=100$) and 40/40 observed detections across those six tested scenarios (with separate detection latency $t_{\text{det}}$ vs.\ switch mitigation latency $t_{\text{mit}}$): SYN flood ($T_{\text{obs,min}}=54, R_{\max}=88.9$, $t_{\text{det}}=1.139\,\text{s}$, $t_{\text{mit}}=1.392\,\text{s}$), 100-port scan ($T_{\text{obs,min}}=40, R_{\max}=89.0$, $t_{\text{det}}=1.128\,\text{s}$, $t_{\text{mit}}=1.389\,\text{s}$), pulsing SYN burst retained after a 4~s quiet gap ($T_{\text{obs,min}}=64, R_{\max}=84.0$), and fragmentation flood ($T_{\text{obs,min}}=5$, $t_{\text{det}}=1.113\,\text{s}$, $t_{\text{mit}}=1.388\,\text{s}$), confirming consistency between live scoring and offline replay ($R_{100} \in \{88, 89\}$ on 100-port scans).
+
+\textbf{Uncertainty and parameter sensitivity.} A stratified bootstrap (2,000 resamples) of the held-out split gives 95\% confidence intervals of [0.817, 0.896] for ROC-AUC, [0.855, 0.914] for AP, [0.702, 0.805] for F1, [59.4, 73.3]\% for TPR, and [5.0, 13.9]\% for FPR. Table~\ref{tab:sensitivity} varies each scoring parameter in turn with all others at their defaults. The discrete operating point (TPR, FPR, F1, and 0.0\% \texttt{DROP} FPR) is unchanged across every noisy-OR weight and risk gate, a $0.5$--$2\times$ scaling of $\gamma_{\mathrm{up}}$, and both fragmentation floors; these parameters move only the continuous ranking, where the centrality term ($\omega_{\mathrm{cent}}$, $D_{\mathrm{out}}$ normaliser) shifts ROC-AUC between 0.849 and 0.895. The $N_{\mathrm{tcp}}$ floor is the only parameter that changes detections: lowering it to 10 detects all of class~\texttt{O} (TPR 77.8\%) but adds \texttt{REDIRECT} false positives on non-allowlisted MTU fragmentation in the dev split (FPR 9.4\%$\rightarrow$11.1\%), and lowering it to 5 also flags benign health checks. Because class~\texttt{O} is defined relative to the floor, the synthetic corpus cannot by itself select an optimal value; we retain $N_{\mathrm{tcp}}\ge 20$ as a conservative, low-FPR setting and treat its value as the explicit evasion budget discussed in Section~\ref{sec:limits}.
+
+\begin{table}[t]
+\centering
+\caption{One-at-a-time parameter sensitivity on the held-out test split ($n=360$). Each row varies one parameter, all others at defaults (bold). Ranges give min--max over the swept values.}
+\label{tab:sensitivity}
+\footnotesize
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Parameter & Swept values & ROC-AUC & F1 & FPR [\%] \\
+\midrule
+$N_{\mathrm{tcp}}$ floor & 5, 10, 15, \textbf{20}, 25, 30, 40 & 0.860--0.885 & 0.757--0.831 & 9.4--10.6 \\
+$\gamma_{\mathrm{up}}$ scale & 0.5, 0.75, \textbf{1}, 1.5, 2 & 0.859--0.861 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{dest}}$ & 0.7, 0.75, 0.8, \textbf{0.85}, 0.9, 0.95 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{port}}$ & 0.7, 0.75, 0.8, \textbf{0.88}, 0.9, 0.95 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{fail}}$ & 0.7, 0.75, 0.8, \textbf{0.82}, 0.9, 0.95 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$\omega_{\mathrm{cent}}$ & 0.2, 0.3, \textbf{0.4}, 0.5, 0.6, 0.8 & 0.849--0.895 & 0.757--0.757 & 9.4--9.4 \\
+$D_{\mathrm{out}}$ norm (B) & 6000, 9000, \textbf{12000}, 18000, 24000 & 0.849--0.895 & 0.757--0.757 & 9.4--9.4 \\
+$n_{\mathrm{ip}}$ gate & 1, \textbf{2}, 3, 4 & 0.848--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$n_{\mathrm{port}}$ gate & 3, 4, \textbf{5}, 6, 8 & 0.860--0.867 & 0.757--0.757 & 9.4--9.4 \\
+$n_{\mathrm{rst}}$ gate & 3, \textbf{5}, 8 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$N_{\mathrm{pkt}}$ frag floor & 5, \textbf{10}, 20 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+$N_{\mathrm{frag}}$ burst & 3, \textbf{5}, 8 & 0.860--0.860 & 0.757--0.757 & 9.4--9.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RQ2: Control-Plane Flood Deduplication (Live Mininet)}
+On a live Mininet fabric with three equal-role OS-Ken controllers, eight linear OVS switches (\texttt{s1}--\texttt{s8}), and 16 hosts, \texttt{h1} sends a 1,000~pkt/s UDP flood to an unknown MAC, so the flooded packets reach the controllers as \texttt{PacketIn}s. Each trial has a 5~s warm-up, a 30~s measurement window, and a 5~s cool-down; each arm has one validation trial (Trial~0) and five formal trials, run in the same batch with no tuning in between (Fig.~\ref{fig:dedup_cpu}). The controller counts every \texttt{PacketIn} on arrival (\texttt{packet\_in\_received}, before the cache lookup), every cache hit (\texttt{dedup\_dropped}), and every processed and logged event; on all enabled trials, processed equals received minus suppressed to within 24 events, the granularity of the counter log, which is written every 250 receives. Over the five formal trials, with deduplication disabled every controller saturated at $99.27\% \pm 0.03\%$ CPU ($297.81\% \pm 0.10\%$ aggregate) while processing $7{,}315 \pm 640$~\texttt{PacketIn}/s. With ADG's 1.0~s L3/L4-tuple cache enabled, the controllers received $3{,}067 \pm 21$~\texttt{PacketIn}/s, suppressed $90{,}280 \pm 643$ per 30~s window, and processed $57.6 \pm 0.8$/s, 99.21\% fewer than without the cache; per-controller CPU fell to $25.97\% \pm 1.39\%$ ($77.90\% \pm 4.18\%$ aggregate), a 73.8\% relative reduction. Including Trial~0 gives a 99.23\% reduction and $24.84\% \pm 3.04\%$ per-controller CPU. An earlier campaign, run before the final controller changes described below, gave a 99.20\% reduction and 21.97\% per-controller CPU with the cache enabled. The controllers also \emph{received} fewer \texttt{PacketIn}s with the cache enabled (3,067/s against 7,315/s). A suppressed \texttt{PacketIn} returns before the controller issues its \texttt{OFPPacketOut(OFPP\_FLOOD)}, so the downstream switches \texttt{s2}--\texttt{s8} receive fewer flooded copies; we did not instrument \texttt{PacketOut} counts or per-switch \texttt{PacketIn}s, so this explanation rests on the code path rather than on measurement. Mock tests confirm that the 4,096-entry cache stays bounded across 4,500 randomized MAC/port notifications within 1~s without suppressing unseen destination ports. The final controller, used in all live runs reported here, also prunes the oldest half of the cache when it is full and rate-limits out-of-scope \texttt{OFPPacketOut}s (Section~\ref{sec:impl}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{Images/dedup_cpu_comparison.png}
+\caption{Live Mininet controller CPU (left) and received vs.\ processed/logged \texttt{PacketIn} rates (right) across 3 equal-role controllers and 8 OVS switches under a 1,000~pkt/s unknown-MAC flood ($n=6$ trials per arm, including validation Trial~0).}
+\label{fig:dedup_cpu}
+\end{figure}
+
+\subsection{RQ3: Active Deception and Moving-Target Defense}
+We test the deception components at three levels and report them separately, because they measure different things: a \texttt{MockSwitch} that serializes OpenFlow messages without a real switch; loopback tests of the tarpit and honeypot services, with the open-file limit raised to 524,288; and a live three-host Mininet/OVS~4.0 run. Physical switch TCAM is outside the scope of the testbed. Table~\ref{tab:deception} and Fig.~\ref{fig:phase3_scaling} summarize the results; the raw outputs are \texttt{phase3\_metrics.json}, \texttt{phase3\_scale\_benchmark\_results.json}, and \texttt{live\_run\_20261227\_071422}.
+
+\textbf{Redirection.} On the \texttt{MockSwitch}, all 1,000 test packets matched the two-way NAPT rules, with a mean match time of $0.99\,\mu\text{s}$ (p95 $1.10\,\mu\text{s}$); installing the rules took 0.348~ms. Deception adds no measurable lookup cost for legitimate traffic: $0.084\,\mu\text{s}$ with and without active deception rules.
+
+\textbf{Tarpit and honeypot.} The tarpit is a single-threaded event loop built on Python's \texttt{selectors} module, with a listen backlog of $\max(512, 2C_{\max})$. It held every configured concurrency cap up to $C_{\max}=1{,}000$: of 1,500 connection attempts, 1,000 were accepted and 500 rejected immediately, with no client errors and 3.36~MB of additional memory. The HTTP honeypot answered every request at every concurrency level, and its throughput rose from 1,397.6~req/s with one worker to 2,550.6~req/s with 200 (18.44~ms mean latency).
+
+\textbf{Port rotation at scale.} Each rotated session needs four OpenFlow rules, so the 1,000-rule per-switch quota allows up to 250 sessions. We also measured 500 to 5,000 sessions (2,000 to 20,000 rules) with the quota relaxed, as stress tests rather than supported capacity. Rotation time grows faster than linearly: 2.167~ms at 10 sessions, 34.157~ms at 100, 143.983~ms at 500, and 4.171~s at 5,000, which is 29 times the 500-session time for ten times the sessions; rollback at 5,000 sessions takes 6.072~s. The cost is dominated by Python serialization of the rule messages. A linear scan of an unindexed 25,001-entry table takes 5.30~ms; for comparison, physical switches typically hold about 1,500 wildcard entries in TCAM~\cite{curtis2011devoflow}.
+
+\textbf{Live validation.} In the live Mininet run, all eight end-to-end checks passed. Priority-150 forward and reverse NAT rules redirected a client's connections to the decoy while it continued to see the production server's address (\texttt{10.0.0.1:80}), for five concurrent TCP sessions (1.79--2.64~ms each). HTTP probes received a single \texttt{Apache/2.4.58 (Ubuntu)} banner. Because reverse-NAT replies are sent to an explicit output port (\texttt{output:2}), the switch never learned the production server's MAC on the decoy's port. Packet captures confirmed that rotation preserves established sessions: client \texttt{C1}, connected before the rotation, stayed on decoy port 8888 (12 packets, replies tagged \texttt{ACK\_8888}), while client \texttt{C2}, connecting afterwards, was steered to port 8889 (11 packets, \texttt{ACK\_8889}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{Images/phase3_scaling_limits.png}
+\caption{Active deception bounds from final synchronized runs. Left: strict single-threaded \texttt{selectors}-based tarpit cap up to 1,000 connections (0~backlog drops). Center: observed superlinear growth in \texttt{MockSwitch} MTD rotation/rollback latency over the tested quota-relaxed stress range (10--5,000 sessions / up to 20,000 rules). Right: loopback HTTP honeypot throughput.}
+\label{fig:phase3_scaling}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Deception Micro-Benchmarks (\texttt{MockSwitch}, Loopback, and Live OVS).}
+\label{tab:deception}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Component / Suite} & \textbf{Baseline Measured} & \textbf{Stress / Live Result} \\
+\midrule
+2-Way NAPT (\texttt{MockSwitch}) & 100.0\% (1k/1k), $0.99\,\mu\text{s}$ mean & $0.348\,\text{ms}$ install; $5.30\,\text{ms}$ @ 25k scan \\
+\texttt{selectors} Tarpit (loopback) & 25/35 acc. ($C_{\max}=25$), 50~B & 1,000 acc. + 500 rej. + 0 err. ($+3.36\,\text{MB}$) \\
+HTTP Honeypot (loopback) & 100/100 @ $0.39\,\text{ms}$ mean & Peak 2,550.6 req/s @ 200w; 100\% success \\
+MTD Rotation (\texttt{MockSwitch}/Live) & 100.0\% (5/5), $0.405\,\text{ms}$ mean & Quota-relaxed stress 2.2~ms$\rightarrow$4.17~s; Live 8/8 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{RQ4: Live Kernel Path, Resilience, Quotas, and Controller Failover}
+All results in this section come from live runs on Linux~6.18 with OVS~4.0 and are summarized in Table~\ref{tab:live_summary}.
+
+\textbf{XDP parsing.} We injected crafted packets with Scapy onto an isolated \texttt{veth} pair (\texttt{adg\_vx1} $\rightarrow$ \texttt{adg\_vx0}) running the compiled \texttt{adg-xdp} program in native mode (\texttt{prog/xdp id 102}). It counted all 6 pure \texttt{SYN}s as SYNs and none of the 6 \texttt{SYN+ACK}s, counted all 5 IPv4 fragments, and kept running after a malformed non-IP frame. We did not separately capture whether the malformed frame was passed on.
+
+\textbf{XDP throughput cost.} In the full Mininet path (Fig.~\ref{fig:xdp_overhead}), single-stream TCP between \texttt{h1} and \texttt{h2} fell from $59.02 \pm 1.92$ to $10.82 \pm 0.45\,\text{Gbps}$ when \texttt{adg-xdp} was attached to \texttt{s1-eth1} in native mode; the daemon used 1.32\% of a CPU. Prior work characterizes eBPF/XDP costs on physical NICs~\cite{scholz2018performance,vieira2020fast}; to find where this cost comes from on veth, we repeated the measurement on an isolated veth pair between two network namespaces, with no OVS or controller in the path, and compared five configurations in 10 interleaved, randomly ordered repetitions of 5~s \texttt{iperf2} runs (Table~\ref{tab:xdp_decomp}). An empty native program that only returns \texttt{XDP\_PASS} already reduces single-stream throughput by 83\%. The receive counters show why: without XDP the receiver gets aggregated segments averaging 43.8~KB, whereas with any native XDP program attached it gets MTU-sized packets of 1,444~B, so the receive path handles about five times more packets and softirq load rises from 20\% to 81\% of a core. Flipping GRO on the receiving veth leaves throughput unchanged (+2.4\%), so receive aggregation is not the cause. Relative to the empty program, ADG's parsing and map updates cost a further 5.6\% for one TCP stream ($12.95 \rightarrow 12.22\,\text{Gbps}$, non-overlapping 95\% CIs), 8.7\% for four streams, and 1.8\% for 64-byte UDP, which is limited by the sender at about 0.6~Mpps in every configuration. Generic (\texttt{skb}) mode keeps the aggregated segments and loses only 38\%, but the program then sees one 44~KB aggregate in place of about 30 wire packets, which distorts the per-packet counts the profiler uses. We therefore run ADG in native mode and report the veth figures as an upper bound on its cost; physical NICs, where native XDP does not depend on the veth segmentation path, remain to be measured.
+
+\begin{table}[t]
+\centering
+\caption{Isolated veth XDP overhead decomposition (i7-12650H, Linux~6.18.68; 10 interleaved repetitions; mean $\pm$ 95\% CI). B/pkt: mean bytes per received packet in the 1-stream TCP run.}
+\label{tab:xdp_decomp}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccr@{}}
+\toprule
+Configuration & TCP$\times$1 [Gbps] & TCP$\times$4 [Gbps] & UDP 64\,B [kpps] & B/pkt \\
+\midrule
+No XDP (baseline) & $76.98 \pm 2.18$ & $203.4 \pm 13.4$ & $606 \pm 4$ & 43{,}821 \\
+No XDP, GRO on & $78.86 \pm 1.16$ & $204.3 \pm 7.6$ & $597 \pm 23$ & 43{,}821 \\
+\texttt{XDP\_PASS}, native & $12.95 \pm 0.29$ & $14.00 \pm 1.13$ & $582 \pm 12$ & 1{,}444 \\
+ADG, native & $12.22 \pm 0.33$ & $12.78 \pm 1.61$ & $572 \pm 10$ & 1{,}444 \\
+ADG, generic & $47.67 \pm 0.74$ & $113.7 \pm 2.9$ & $603 \pm 3$ & 43{,}858 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Rule-table depth.} OVS throughput did not fall as rules were added: 10.97, 11.04, 10.96, and 11.41~Gbps with 10, 100, 1,000 (the per-switch quota), and 5,000 rules, while bulk installation time rose from 13.70~ms to 122.41~ms.
+
+\textbf{Scorer restart and crash.} In two acceptance runs, each passing all 17 of its checks, we stopped the scorer gracefully (\texttt{SIGINT}; it exited in 0.064~s) and killed it abruptly (\texttt{SIGKILL}) while a priority-200 \texttt{DROP} rule was in force against an attacking host (Fig.~\ref{fig:live_hold}). In both runs the controller held the host's last decision for the 30~s freshness limit, then kept dropping under the fail-closed policy, and released the host to \texttt{ALLOW} only after the restarted scorer had scored it again. In 24 further live tests, one for each cell of the trust-by-risk matrix, the controller installed the rule and priority that the policy specifies.
+
+\textbf{Kernel events against packet captures.} In 30 live runs on a 14-host Mininet topology (configurations A, B, C, D1, D2, and F, five trials each), we compared the SYN, FIN, and RST events that the XDP program reported on \texttt{s1-eth1} with a \texttt{tcpdump} capture of the same interface. All 940 events matched, with no discrepancy in any run: 765 carried SYN, 105 RST, and the rest FIN, across the baseline (20 events), SYN-scan (505), diversity (100), RST (305), and bulk-probe (10) workloads. These counts are identical to those of the corresponding 30 runs in the earlier campaign.
+
+\textbf{Rule quota.} A flood from 80 distinct spoofed (MAC, IP) pairs, with the per-switch IP-rule quota set to 50 (\texttt{ADG\_MAX\_IP\_RULES\_PER\_DP}; the default is 1,000), produced exactly 50 ADG rules.
+
+\textbf{Controller failover.} These tests run several OS-Ken controllers as processes on one machine, sharing a kernel and \texttt{bpffs}; they do not test distributed, multi-machine high availability. When the primary controller was killed, flows already installed in OVS kept forwarding: no ping was lost, and the gap between replies across the kill averaged 6.486~ms (median 7.206~ms), within the 10~ms ping interval. A new flow arriving after the kill was handled by the surviving controller \texttt{C2} in all five runs: 0.399~ms on average (median 0.365~ms, range 0.307--0.509~ms) from \texttt{PacketIn} to \texttt{FlowMod}, and a further 2.322~ms (median 2.184~ms) until the reply arrived. The end-to-end time from the kill to the reply, 1,025.206~ms, is almost entirely the test script's deliberate pause of about 1~s and address reconfiguration after the kill (1,022.485~ms). Larger setups (Scale-A: 3 controllers, 8 switches, 16 hosts; Scale-B: 4, 8, 16; Scale-C: 4, 10, 20) passed all five runs each, with no ping loss after recovery. Their recorded times, 15.306~s for Scale-A and 14.885~s for Scale-B, cover the whole script, including the kill, 256 flow deletions, probes, and 10~s of pings, so they are not failover latencies.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\columnwidth]{Images/live_xdp_overhead.png}
+\caption{Live single-stream \texttt{veth} TCP throughput with and without \texttt{adg-xdp} ($n=10$/arm, left) and OVS throughput invariance across 10--1,000 (quota) and 5,000 (stress) rules (right).}
+\label{fig:xdp_overhead}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{Images/live_telemetry_hold.png}
+\caption{Live heartbeat age and active OVS priority-200 \texttt{DROP} continuity (red shading) across graceful \texttt{SIGINT} daemon replacement (top) and abrupt \texttt{SIGKILL} outage (bottom), holding through the exact 30~s freshness boundary before restoring \texttt{ALLOW}.}
+\label{fig:live_hold}
+\end{figure}
+
+\begin{table*}[t]
+\centering
+\caption{Consolidated Live Linux~6.18 / Mininet / OVS~4.0 / eBPF Evaluation Summary.}
+\label{tab:live_summary}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Live Campaign} & \textbf{Scope / Interface / Trials} & \textbf{Observed Result} \\
+\midrule
+Raw-Packet Kernel XDP & Isolated \texttt{veth} (\texttt{adg\_vx0}/\texttt{adg\_vx1}), Scapy & 4/4 parser checks PASS (\texttt{xdpdrv} id~102): pure \texttt{SYN}=6, \texttt{SYN+ACK}=0 syn, \texttt{Frag}=5, daemon alive on malformed non-IP \\
+Live Detection Matrix (\texttt{exp2}) & \texttt{s1-eth1}, $n=60$ (40 attack, 20 benign, 6 classes) & 0/20 benign FP ($T_{\text{obs,min}}=100$); 40/40 tested-attack detections ($t_{\text{det}}=1.10$--$1.14\,\text{s}$, $t_{\text{mit}}=1.41$--$1.44\,\text{s}$; pulsing SYN $4.68\,\text{s}$) \\
+XDP Overhead \& OVS Depth (\texttt{exp1}) & \texttt{s1-eth1}, 1-stream \texttt{64~KiB}, 1500~B MTU, $n=10$/arm & $59.02 \rightarrow 10.82\,\text{Gbps}$ (\texttt{xdpdrv}, $1.32\%$ daemon CPU; decomposed in Table~\ref{tab:xdp_decomp}); non-monotonic $10.97/11.04/10.96/11.41\,\text{Gbps}$ across 10--5k rules \\
+Restart / \texttt{SIGKILL} Holds \& Isolation & \texttt{s1-eth1}, \texttt{restart} + \texttt{sigkill} + 24-cell matrix & 17/17 + 17/17 acceptance PASS (exact 30~s hold); 24/24 Trust$\times$Risk OVS priorities PASS \\
+NI Kernel/PCAP Event Parity & \texttt{s1-eth1} vs.\ \texttt{tcpdump}, $n=30$ runs (A/B/C/D1/D2/F) & 30/30 OK, \textbf{940/940} \texttt{FLOW\_EVENTS} matched (\texttt{SYN|FIN|RST}, $\Delta=0$); 100-port scan $T_{\text{obs,min}}=40, R_{\max}=89$ \\
+Spoof Quota \& Co-Located Recovery & 80 spoofed MAC/IPs; co-located C1/C2 on shared \texttt{bpffs} & 50/50 OVS test quota hit (1,000/dpid default); $0.399\,\text{ms}$ mean ($0.365\,\text{ms}$ med.) \texttt{T1}$\rightarrow$\texttt{T2} new-flow \texttt{PacketIn}$\rightarrow$\texttt{FlowMod}; $0$ loss cached flows ($6.486\,\text{ms}$ obs.) \\
+Live Deception \& MTD (\texttt{phase3}) & 3-host OVS~4.0 + \texttt{tcpdump} (\texttt{071422}) & 8/8 PASS; \texttt{C1} pinned on 8888 (12 pkts, \texttt{ACK\_8888}), \texttt{C2} rotated to 8889 (11 pkts, \texttt{ACK\_8889}) \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{RQ5: Public Traces (CIC-IDS2017)}
+\label{sec:cic}
+\textbf{Protocol.} We replay the five working-day captures of CIC-IDS2017~\cite{sharafaldin2018cicids} through the same compiled scorer. Ground truth is the corrected labelling of Engelen et al.~\cite{engelen2021troubleshooting,liu2022error}, whose microsecond UTC timestamps place 100\% of attack flows in windows in which their source is active. Every scoring parameter keeps the value selected on the synthetic development split. One design rule was revised after inspecting CIC data: on Wednesday and Friday, which we therefore treat as \emph{development} days, most false positives came from responders, which led us to attribute resets to the connection's initiator (Section~\ref{sec:design}). The scorer and the PCAP converter were then frozen (git tag \texttt{cic-holdout-freeze}) before the \emph{held-out} days, Monday (benign only), Tuesday, and Thursday, were evaluated, each exactly once; their SHA-256 hashes, the frozen commit, and all outputs are recorded in the artifact. The converter applies the XDP program's counting rules, and the scorer sees the same 2~s windows as the live daemon. We score the 15 monitored hosts (the victim LAN 192.168.10.0/24 and 172.16.0.1, the address under which external attackers appear) in every window in which the host sent traffic: 91,027 host-windows on Monday (all benign), 93,473 on Tuesday (3,567 attack), 83,812 on Thursday (3,186), 92,781 on Wednesday (2,391), and 80,636 on Friday (4,233). A window is an attack window if a labelled attack flow from that source overlaps it, with attempted attacks counted as attacks; treating them as benign changes ADG's ROC-AUC by at most 0.003 except on Friday, where it rises to 0.770 (packet rate 0.724) because most attempted flows there are botnet traffic. The baselines are the packet-rate and flow-counter detectors of RQ1 with their development-split thresholds, and ADG fed by emulated sFlow~\cite{rfc3176}, which keeps each frame with probability $1/N$ ($N = 64$, 256, 1,024) and scales the counters by $N$. Windows of the same host are not independent, so we report rates without binomial intervals.
+
+\begin{table*}[t]
+\centering
+\caption{CIC-IDS2017 host-window results (TPR and FPR in \%). Scoring parameters are those of the synthetic development split. Tuesday and Thursday are held out and were evaluated once on the frozen scorer (Monday, also held out, contains no attacks and is reported in the text); Wednesday and Friday are development days, on which the original reset rule (charging every reset to its sender) is shown for comparison.}
+\label{tab:cic}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccccccccc@{}}
+\toprule
+& \multicolumn{6}{c}{Held out} & \multicolumn{6}{c}{Development} \\
+\cmidrule(lr){2-7}\cmidrule(l){8-13}
+& \multicolumn{3}{c}{Tuesday} & \multicolumn{3}{c}{Thursday} & \multicolumn{3}{c}{Wednesday} & \multicolumn{3}{c}{Friday} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(l){11-13}
+Detector & TPR & FPR & AUC & TPR & FPR & AUC & TPR & FPR & AUC & TPR & FPR & AUC \\
+\midrule
+ADG & 47.9 & 3.33 & 0.762 & 20.1 & 2.34 & 0.628 & 38.2 & 6.78 & 0.617 & 24.3 & 3.08 & 0.639 \\
+ADG, original reset rule & -- & -- & -- & -- & -- & -- & 43.7 & 8.71 & 0.645 & 13.8 & 5.43 & 0.565 \\
+Packet rate ($\ge 50$/window) & 12.5 & 16.65 & 0.715 & 17.0 & 11.86 & 0.672 & 38.6 & 12.88 & 0.795 & 21.0 & 13.21 & 0.481 \\
+OVS flow counter ($\ge 0.35$) & 73.3 & 31.75 & 0.695 & 16.2 & 30.01 & 0.512 & 53.7 & 30.39 & 0.650 & 28.2 & 30.76 & 0.437 \\
+ADG on sFlow 1:64 & 8.0 & 1.82 & 0.637 & 21.7 & 1.47 & 0.693 & 20.9 & 2.18 & 0.773 & 10.3 & 2.62 & 0.578 \\
+ADG on sFlow 1:256 & 4.4 & 0.93 & 0.577 & 11.1 & 0.97 & 0.644 & 15.7 & 1.47 & 0.752 & 9.4 & 1.53 & 0.575 \\
+ADG on sFlow 1:1024 & 1.1 & 0.45 & 0.522 & 7.4 & 0.38 & 0.609 & 8.7 & 0.39 & 0.699 & 7.5 & 0.44 & 0.575 \\
+\midrule
+F1: ADG / rate / flow counter & \multicolumn{3}{c}{0.413 / 0.047 / 0.151} & \multicolumn{3}{c}{0.224 / 0.082 / 0.037} & \multicolumn{3}{c}{0.194 / 0.123 / 0.083} & \multicolumn{3}{c}{0.270 / 0.117 / 0.083} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Share of attack host-windows flagged per CIC-IDS2017 attack (\%), and episodes detected by ADG/packet rate/flow counter. Upper block held out, lower block development.}
+\label{tab:cic_labels}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrcccc@{}}
+\toprule
+Attack (day) & Win. & ADG & Rate & OVS & Episodes A/R/O \\
+\midrule
+FTP-Patator (Tue) & 1,716 & 99.6 & 3.4 & 59.4 & 1/1/1 of 2 \\
+SSH-Patator (Tue) & 1,851 & 0.0 & 20.8 & 86.3 & 0/1/1 of 2 \\
+Infiltration port scan (Thu) & 728 & 68.5 & 34.1 & 50.8 & 8/8/8 of 8 \\
+Infiltration, other (Thu) & 1,169 & 41.3 & 41.7 & 36.4 & 19/24/24 of 50 \\
+Web attacks, 3 kinds (Thu) & 1,781 & 0.1 & 0.0 & 0.0 & 2/0/0 of 13 \\
+\midrule
+Port scan (Fri) & 341 & 74.2 & 34.6 & 34.6 & 8/4/4 of 12 \\
+DDoS, LOIC (Fri) & 592 & 61.3 & 99.8 & 100 & 1/1/1 of 1 \\
+Botnet (Fri) & 3,300 & 12.5 & 5.4 & 14.7 & 320/135/352 of 1,901 \\
+DoS Hulk (Wed) & 384 & 95.8 & 50.8 & 53.9 & 1/1/3 of 3 \\
+DoS Slowloris (Wed) & 670 & 62.1 & 68.2 & 96.3 & 1/1/1 of 1 \\
+DoS Slowhttptest (Wed) & 500 & 20.0 & 16.4 & 45.8 & 3/4/4 of 4 \\
+DoS GoldenEye (Wed) & 224 & 13.4 & 83.0 & 91.1 & 2/2/2 of 2 \\
+Heartbleed (Wed) & 613 & 0.0 & 0.3 & 0.0 & 0/1/0 of 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Held-out results.} On both held-out attack days ADG has the lowest false-positive rate, 3.33\% on Tuesday and 2.34\% on Thursday, against 16.65\% and 11.86\% for the packet-rate detector and 31.75\% and 30.01\% for the flow counter, and the highest F1 (Table~\ref{tab:cic}). None of its false positives is a \texttt{DROP}; \texttt{REDIRECT} accounts for 0.19\% and 0.15\% of benign windows, and the rest are \texttt{MIRROR} escalations, which forward traffic normally. Its ranking is mixed: ROC-AUC is the best of the three on Tuesday (0.762 against 0.715 and 0.695) but below the packet-rate detector on Thursday (0.628 against 0.672). The flow counter flags more of Tuesday's attack windows (73.3\% against 47.9\%) at nearly ten times ADG's false-positive rate. On Monday, which contains no attacks, ADG flags 6.21\% of 91,027 benign host-windows (none \texttt{DROP}, 0.24\% \texttt{REDIRECT}), against 15.17\% for the packet-rate detector and 32.40\% for the flow counter. Most of these false positives (63\%) come from one client, 192.168.10.25, which itself reset 36\% of the 31,719 connections it opened, most of them HTTPS. Because the final rule also counts resets a host sends on its own connections, a client that aborts many connections resembles a failing scanner.
+
+\textbf{Per-attack behavior.} Table~\ref{tab:cic_labels} shows where the held-out detections come from. ADG flags 99.6\% of FTP-Patator windows (3.4\% and 59.4\% for the baselines): the FTP server reset 99.5\% of the 3,992 connections the attacker opened, and initiator attribution charges those resets to the attacker. It flags none of the SSH-Patator windows: 99.3\% of the attacker's 2,979 SSH connections closed with \texttt{FIN}, the window \texttt{SYN} share (median 0.036) reached the Moderate band in only 37\% of windows, and all traffic went to one server port, so trust never fell below 70 and risk never reached 80. A credential attack that completes its sessions is indistinguishable at L3/L4 from a busy client. On Thursday, the port scan from the compromised workstation 192.168.10.8 is detected in all eight episodes and 68.5\% of its windows (78.6\% of windows above the $N_{\text{tcp}}$ floor), against 34.1\% and 50.8\%; the remaining infiltration traffic is flagged at rates similar to the baselines' (41.3\%), and the three web attacks go undetected by every detector. On the development days the pattern is the same: ADG covers 95.8\% of DoS Hulk windows and 74.2\% of the Friday port scan, including a slow phase of 1--8 packets per window below the $N_{\text{tcp}}$ floor, but handshake-completing HTTP floods lower trust only slowly, so the LOIC DDoS is first flagged after 38~s and GoldenEye in 13.4\% of its windows, and Heartbleed (one TLS session) is invisible.
+
+\textbf{The reset-attribution rule.} With the original rule, which charged every reset to its sender, the development-day false positives concentrated on responders: the domain controller (192.168.10.3), the web server attacked on Wednesday (192.168.10.50), and 172.16.0.1 while it refused clients on port 443. Disabling the failure term ($\omega_{\text{fail}} = 0$) lowered FPR to 1.9\% (Wednesday) and 0.9\% (Friday) but halved TPR, because attacking clients reset connections too, which is why we changed the attribution instead of removing the term. On Friday the final rule raises TPR from 13.8\% to 24.3\% and ROC-AUC from 0.565 to 0.639 while lowering FPR from 5.43\% to 3.08\%, mainly by catching the slow port-scan phase (port-scan episodes 5 to 8 of 12). On Wednesday it lowers FPR from 8.71\% to 6.78\% but also TPR from 43.7\% to 38.2\% and ROC-AUC from 0.645 to 0.617; most remaining false positives come from 192.168.10.51, whose connection attempts to 172.16.0.1:443 are refused throughout the day (1,162 attempts and 2,200 resets between 12:50 and 14:40~UTC alone). Under the final rule a client whose connections keep failing is treated like a scanner, which is the intended semantics but contradicts the label here. Because the rule was chosen on these two days, only the held-out results above measure it.
+
+\textbf{Sampled telemetry.} Sampling removes most of the noisy-OR escalations. When those escalations carry the attack, detection collapses: on Tuesday ADG's TPR falls from 47.9\% to 8.0\%, 4.4\%, and 1.1\% at $N = 64$, 256, and 1,024. When they are mostly false, light sampling helps: on Thursday 1-in-64 sampling yields TPR 21.7\%, FPR 1.47\%, and ROC-AUC 0.693 against 20.1\%, 2.34\%, and 0.628 with full counting, and Wednesday shows a similar ROC-AUC gain. At 1-in-1,024, TPR stays at or below 8.7\% on every day. Per-packet counting is what the high-coverage cases (FTP-Patator, port scans, DoS Hulk) depend on.
+
+\section{Discussion and Limitations}
+\label{sec:limits}
+\textbf{Identity and fail-closed behaviour.} ADG keys all state on the unauthenticated source IPv4 address. Without edge anti-spoofing (MAC/IP binding or BCP~38), an on-link attacker can forge a victim's address and induce a \texttt{DROP} against it. Failing closed is a deliberate choice: if the scorer is stopped and not replaced, traffic from scored hosts is dropped once the 30~s hold expires. Operators who prefer availability must configure a fail-open policy explicitly.
+
+\textbf{Evasion budget and benign false positives.} The $N_{\text{tcp}} \ge 20$ floor removes false alarms from short handshakes and health checks, but it also defines an evasion budget: a scanner that stays below 20 TCP packets per 2~s window is never classified as SYN-aggressive (class~O of the synthetic corpus). Lowering the floor to 10 detects class~O but raises the development FPR from 9.4\% to 11.1\%. The remaining benign false positives come from very large connection pools (class~L) and moderate fragmentation from hosts that are not on the tunnel allow-list (class~K). In both cases the action is \texttt{REDIRECT}, never \texttt{DROP}. ADG inspects only L3/L4 headers, so application-layer attacks over established connections are out of scope.
+
+\textbf{Reset attribution.} The failure term originally charged every reset to its sender, so responders, such as a server refusing clients or a scan victim answering probes, resembled failing scanners; on the CIC-IDS2017 development days this caused most false positives. The final rule counts resets on connections a host opened. This removes responder false positives but moves them to clients whose connections are refused for benign reasons (192.168.10.51 on Wednesday) or that abort many of their own connections (192.168.10.25 on Monday), and it gives no signal for attacks whose sessions close cleanly, such as SSH brute force. Because the rule was revised after inspecting the development days, we report it on held-out days evaluated once on the frozen scorer (Section~\ref{sec:cic}).
+
+\textbf{Calibration transfer.} All scoring parameters were selected on synthetic traffic. On CIC-IDS2017 the operating point remains conservative, with the lowest false-positive rate of the detectors compared, but the ranking transfers only partly (window-level ROC-AUC 0.62--0.76 across the four attack days), a gap between closed-world calibration and operational traffic that is well documented for intrusion detection~\cite{sommer2010outside}. Handshake-completing HTTP floods lower trust only slowly. Recalibrating the risk gates on benign traffic from the deployment network is the obvious next step; application-layer attacks, credential attacks over completed sessions, and botnet beacons remain out of scope for L3/L4 counters.
+
+\textbf{Scale and hardware.} All live results use virtual Ethernet pairs and software OVS. On veth, native XDP itself accounts for most of the throughput cost (Table~\ref{tab:xdp_decomp}), so these figures say little about ADG's cost on physical NICs. Line-rate evaluation on physical NICs, SmartNIC offload, and multi-node controller clusters remain future work. Co-located equal-role controllers share pinned maps without a synchronisation protocol but keep independent L2 tables; distributed placement~\cite{vardhan2025placement} would need explicit state replication. Rotating among three honeypot ports also gives limited moving-target entropy compared with subnet-wide address mutation~\cite{jafarian2012ofrhm}.
+
+\textbf{Control-plane exposure for out-of-scope redirects.} Deception rules match only the protected service tuples. A \texttt{REDIRECT}-tier host that scans many other ports therefore still generates table-miss notifications. The controller limits the resulting packet-outs (10~pps per host, 100~pps globally), but the notifications themselves still reach it, and these packets bypass the mirror inspector. Full protection needs switch-installed rules or OpenFlow meters. The final live campaign ran the controller with both the packet-out limits and the bounded deduplication cache, but none of its workloads sent out-of-scope traffic from a \texttt{REDIRECT}-tier host, so the packet-out limit was never triggered live; it and the cache bound are verified only by unit tests.
+
+\section{Conclusion}
+\label{sec:conclusion}
+ADG combines passive XDP telemetry with a sample-guarded trust score, asymmetric EWMA recovery, and a gated noisy-OR risk score, and it enforces the result through OpenFlow~1.3 rules with freshness holds and transparent deception. On 360 held-out synthetic traces it reaches ROC-AUC 0.860 (95\% CI 0.817--0.896) with no \texttt{DROP} decisions against benign fragmentation, and its operating point is stable across the risk and recovery parameters. On held-out CIC-IDS2017 days, evaluated once on a frozen scorer, it keeps false positives at 2.3--6.2\% of benign host-windows with no false drops and the highest F1 of the detectors compared, detects FTP brute force and infiltration port scans, and misses SSH brute force and application-layer attacks; attributing resets to the connection's initiator, a rule revised on the development days, removes most responder false positives, and sFlow-style sampling removes most of the detections that per-packet counting provides. In live Mininet/OVS experiments it detected 40/40 attacks with 0/20 benign false positives, suppressed 99.2\% of controller flood notifications, held decisions through scorer restarts and crashes, and passed 8/8 packet-level deception checks. Future work covers physical-NIC and SmartNIC evaluation, distributed controllers, authenticated host identity, and switch-side metering for out-of-scope traffic.
+
+\section*{Artifact Availability and Reproducibility}
+The eBPF and Rust sources, OpenFlow controllers, offline replay harness, PCAP converter, held-out scores (\texttt{results/offline\_heldout\_360\_scores.csv}), curve verifier, sensitivity sweep, CIC-IDS2017 pipeline, and live Mininet runner are available at \url{https://github.com/KVLNK12305/Active_Defence_Gateway}, with documentation at \url{https://active-defence-gateway36.vercel.app/}. Seeds 1001 (development) and 20261129 (test) regenerate every synthetic trace. The CIC-IDS2017 runs, the SHA-256 of each capture, and the scorer version frozen before the held-out days (git tag \texttt{cic-holdout-freeze}) are recorded in \texttt{results/cic\_ids2017/final/manifest.json}. Unprivileged verification passes 211 Python tests and 115/141 Rust library/binary tests.
+
+\begin{thebibliography}{99}
+
+\bibitem{mckeown2008openflow}
+N.~McKeown \emph{et~al.}, ``OpenFlow: Enabling innovation in campus networks,'' \emph{ACM SIGCOMM Comput. Commun. Rev.}, vol.~38, no.~2, pp. 69--74, 2008.
+
+\bibitem{kreutz2015sdn}
+D.~Kreutz, F.~M.~V. Ramos, P.~E. Verissimo, C.~E. Rothenberg, S.~Azodolmolky, and S.~Uhlig, ``Software-defined networking: A comprehensive survey,'' \emph{Proc. IEEE}, vol.~103, no.~1, pp. 14--76, 2015, doi: 10.1109/JPROC.2014.2371999.
+
+\bibitem{radhika2019openflow}
+A.~Vishnu Priya and N.~Radhika, ``Performance comparison of SDN OpenFlow controllers,'' \emph{International Journal of Computer Aided Engineering and Technology}, vol.~11, no.~4/5, pp. 467--479, 2019.
+
+\bibitem{openflow135}
+Open Networking Foundation, ``OpenFlow switch specification, version 1.3.0 (ONF TS-007, 2012) and version 1.3.5 (ONF TS-023),'' Feb. 2015.
+
+\bibitem{openflow15}
+Open Networking Foundation, ``OpenFlow switch specification, version 1.5.1 (ONF TS-025) and TCP flags match field extension (ONF EXT-109),'' Mar. 2015.
+
+\bibitem{ovsfields}
+Open vSwitch Project, ``\texttt{ovs-fields(7)}: Protocol header fields in OpenFlow and Open vSwitch (\texttt{tcp\_flags}, \texttt{ip\_frag}),'' Open vSwitch Documentation. [Online]. Available: \url{https://docs.openvswitch.org/en/latest/}
+
+\bibitem{rfc3176}
+P.~Phaal, S.~Panchen, and N.~McKee, ``InMon Corporation's sFlow: A method for monitoring traffic in switched and routed networks,'' IETF RFC~3176, Sep. 2001, doi: 10.17487/RFC3176.
+
+\bibitem{shin2013avantguard}
+S.~Shin, V.~Yegneswaran, P.~Porras, and G.~Gu, ``AVANT-GUARD: Scalable and vigilant switch flow management in software-defined networks,'' in \emph{Proc. ACM CCS}, 2013.
+
+\bibitem{wang2015floodguard}
+H.~Wang, L.~Xu, and G.~Gu, ``FloodGuard: A DoS attack prevention extension in software-defined networks,'' in \emph{Proc. IEEE/IFIP Int. Conf. Dependable Syst. Netw. (DSN)}, 2015.
+
+\bibitem{hoiland2018express}
+T.~H{\o}iland-J{\o}rgensen \emph{et~al.}, ``The eXpress Data Path: Fast programmable packet processing in the operating system kernel,'' in \emph{Proc. 14th Int. Conf. Emerg. Netw. Exp. Technol. (CoNEXT)}, 2018, pp. 54--66.
+
+\bibitem{ovs2015}
+B.~Pfaff \emph{et~al.}, ``The design and implementation of Open vSwitch,'' in \emph{Proc. 12th USENIX Symp. Netw. Syst. Design Implementation (NSDI)}, 2015, pp. 117--130.
+
+\bibitem{curtis2011devoflow}
+A.~R. Curtis, J.~C. Mogul, J.~Tourrilhes, P.~Yalagandula, P.~Sharma, and S.~Banerjee, ``DevoFlow: Scaling flow management for high-performance networks,'' in \emph{Proc. ACM SIGCOMM}, 2011.
+
+\bibitem{denning1987ids}
+D.~E. Denning, ``An intrusion-detection model,'' \emph{IEEE Trans. Softw. Eng.}, vol. SE-13, no.~2, pp. 222--232, 1987.
+
+\bibitem{mirkovic2004survey}
+J.~Mirkovic and P.~Reiher, ``A taxonomy of DDoS attack and DDoS defense mechanisms,'' \emph{ACM SIGCOMM Comput. Commun. Rev.}, vol.~34, no.~2, pp. 39--53, 2004.
+
+\bibitem{radhika2024ddos}
+J.~Deepthy, N.~Radhika, and A.~Denny, ``Regularized Hybrid Deep Learning for DDoS Attack Prediction in Software Defined Internet of Things (SD-IoT),'' in \emph{Proc. 3rd Int. Conf. Power, Control and Computing Technologies (ICPC2T)}, 2024, pp. 83--87.
+
+\bibitem{radhika2025anomaly}
+S.~Darshan, N.~Radhika, and G.~Radhika, ``Predicting and Evaluating Anomaly Detection and Traffic Analysis on Software Defined Networks Using a Hybrid Machine Learning Approach,'' \emph{Lecture Notes in Electrical Engineering}, vol.~1219, pp. 521--532, 2025.
+
+\bibitem{menon2022trust}
+D.~M.~Menon and N.~Radhika, ``A trust-based framework and deep learning-based attack detection for smart grid home area network,'' \emph{International Journal of Intelligent Engineering and Systems}, vol.~15, no.~1, pp. 106--116, 2022.
+
+\bibitem{roesch1999snort}
+M.~Roesch, ``Snort: Lightweight intrusion detection for networks,'' in \emph{Proc. 13th USENIX Conf. Syst. Admin. (LISA)}, 1999.
+
+\bibitem{xing2013snortflow}
+T.~Xing, D.~Huang, L.~Xu, C.-J. Chung, and P.~Khatkar, ``SnortFlow: An OpenFlow-based intrusion prevention system in cloud environment,'' in \emph{Proc. 2nd GENI Res. Educ. Exp. Workshop (GREE)}, 2013.
+
+\bibitem{shin2013fresco}
+S.~Shin, P.~Porras, V.~Yegneswaran, M.~Fong, G.~Gu, and M.~Tyson, ``FRESCO: Modular composable security services for software-defined networks,'' in \emph{Proc. NDSS Symp.}, 2013.
+
+\bibitem{braga2010lightweight}
+R.~Braga, E.~Mota, and A.~Passito, ``Lightweight DDoS flooding attack detection using NOX/OpenFlow,'' in \emph{Proc. IEEE Local Comput. Netw. Conf. (LCN)}, 2010, pp. 408--415, doi: 10.1109/LCN.2010.5735752.
+
+\bibitem{mehdi2011revisiting}
+S.~A. Mehdi, J.~Khalid, and S.~A. Khayam, ``Revisiting traffic anomaly detection using software defined networking,'' in \emph{Proc. Recent Adv. Intrusion Detection (RAID)}, ser. LNCS, 2011, pp. 161--180, doi: 10.1007/978-3-642-23644-0\_9.
+
+\bibitem{giotis2014combining}
+K.~Giotis, C.~Argyropoulos, G.~Androulidakis, D.~Kalogeras, and V.~Maglaris, ``Combining OpenFlow and sFlow for an effective and scalable anomaly detection and mitigation mechanism on SDN environments,'' \emph{Comput. Netw.}, vol.~62, pp. 122--136, 2014, doi: 10.1016/j.bjp.2013.10.014.
+
+\bibitem{bhuyan2014network}
+M.~H. Bhuyan, D.~K. Bhattacharyya, and J.~K. Kalita, ``Network anomaly detection: Methods, systems and tools,'' \emph{IEEE Commun. Surveys Tuts.}, vol.~16, no.~1, pp. 303--336, 2014, doi: 10.1109/SURV.2013.052213.00046.
+
+\bibitem{yan2016sdn}
+Q.~Yan, F.~R. Yu, Q.~Gong, and J.~Li, ``Software-defined networking (SDN) and distributed denial of service (DDoS) attacks in cloud computing environments: A survey, some research issues, and challenges,'' \emph{IEEE Commun. Surveys Tuts.}, vol.~18, no.~1, pp. 602--622, 2016, doi: 10.1109/COMST.2015.2487361.
+
+\bibitem{jung2004fast}
+J.~Jung, V.~Paxson, A.~W. Berger, and H.~Balakrishnan, ``Fast portscan detection using sequential hypothesis testing,'' in \emph{Proc. IEEE Symp. Secur. Privacy}, 2004, pp. 211--225, doi: 10.1109/SECPRI.2004.1301325.
+
+\bibitem{staniford2002practical}
+S.~Staniford, J.~A. Hoagland, and J.~M. McAlerney, ``Practical automated detection of stealthy portscans,'' \emph{J. Comput. Secur.}, vol.~10, no.~1--2, pp. 105--136, 2002, doi: 10.3233/JCS-2002-101-205.
+
+\bibitem{dhawan2015sphinx}
+M.~Dhawan, R.~Poddar, K.~Mahajan, and V.~Mann, ``SPHINX: Detecting security attacks in software-defined networks,'' in \emph{Proc. NDSS Symp.}, 2015.
+
+\bibitem{scholz2018performance}
+D.~Scholz, D.~Raumer, P.~Emmerich, A.~Kurtz, K.~Lesiak, and G.~Carle, ``Performance implications of packet filtering with Linux eBPF,'' in \emph{Proc. 30th Int. Teletraffic Congr. (ITC~30)}, 2018, pp. 209--217, doi: 10.1109/ITC30.2018.00039.
+
+\bibitem{vieira2020fast}
+M.~A.~M. Vieira, M.~S. Castanho, R.~D.~G. Pac\'{i}fico, E.~R.~S. Santos, E.~P.~M. C\^{a}mara J\'{u}nior, and L.~F.~M. Vieira, ``Fast packet processing with eBPF and XDP: Concepts, code, challenges, and applications,'' \emph{ACM Comput. Surv.}, vol.~53, no.~1, pp. 1--36, 2020, doi: 10.1145/3371038.
+
+\bibitem{miano2023sketching}
+S.~Miano, X.~Chen, R.~B. Basat, and G.~Antichi, ``Fast in-kernel traffic sketching in eBPF,'' \emph{ACM SIGCOMM Comput. Commun. Rev.}, vol.~53, no.~1, pp. 3--13, 2023.
+
+\bibitem{tolay2025ebpf}
+A.~Tolay, ``eBPF-based real-time DDoS mitigation for IoT edge devices,'' \emph{arXiv preprint arXiv:2508.00851}, 2025.
+
+\bibitem{cilium2023}
+Cilium Contributors, ``eBPF-based networking, security, and observability,'' 2023. [Online]. Available: \url{https://cilium.io/}
+
+\bibitem{zhang2020poseidon}
+M.~Zhang \emph{et~al.}, ``Poseidon: Mitigating volumetric DDoS attacks with programmable switches,'' in \emph{Proc. NDSS Symp.}, 2020.
+
+\bibitem{liu2021jaqen}
+Z.~Liu \emph{et~al.}, ``Jaqen: A high-performance switch-native approach for detecting and mitigating volumetric DDoS attacks with programmable switches,'' in \emph{Proc. USENIX Security Symp.}, 2021.
+
+\bibitem{jafarian2012ofrhm}
+J.~H. Jafarian, E.~Al-Shaer, and Q.~Duan, ``OpenFlow random host mutation: Transparent moving target defense using software defined networking,'' in \emph{Proc. 1st ACM Workshop Hot Topics Softw. Defined Netw. (HotSDN)}, 2012.
+
+\bibitem{jajodia2011mtd}
+S.~Jajodia, A.~K. Ghosh, V.~Swarup, C.~Wang, and X.~S. Wang, \emph{Moving Target Defense: Creating Asymmetric Uncertainty for Cyber Threats}. Springer, 2011.
+
+\bibitem{provos2004virtual}
+N.~Provos, ``A virtual honeypot framework,'' in \emph{Proc. 13th USENIX Security Symp.}, 2004.
+
+\bibitem{han2016honeymix}
+W.~Han, Z.~Zhao, A.~Doup{\'e}, and G.-J. Ahn, ``HoneyMix: Toward SDN-based intelligent honeynet,'' in \emph{Proc. ACM Int. Workshop Secur. Softw. Defined Netw. Netw. Function Virtualization (SDN-NFV Security)}, 2016.
+
+\bibitem{aya2024}
+Aya Contributors, ``Aya: An eBPF library for the Rust programming language,'' 2024. [Online]. Available: \url{https://aya-rs.dev/}
+
+\bibitem{ryu2023}
+OpenStack, ``OS-Ken: A component-based software defined networking framework,'' version 3.1.1. [Online]. Available: \url{https://opendev.org/openstack/os-ken}
+
+\bibitem{lantz2010mininet}
+B.~Lantz, B.~Heller, and N.~McKeown, ``A network in a laptop: Rapid prototyping for software-defined networks,'' in \emph{Proc. 9th ACM Workshop Hot Topics Netw. (HotNets-IX)}, 2010, pp. 1--6.
+
+\bibitem{sharafaldin2018cicids}
+I.~Sharafaldin, A.~Habibi Lashkari, and A.~A. Ghorbani, ``Toward generating a new intrusion detection dataset and intrusion traffic characterization,'' in \emph{Proc. 4th Int. Conf. Inf. Syst. Secur. Privacy (ICISSP)}, 2018, pp. 108--116, doi: 10.5220/0006639801080116.
+
+\bibitem{engelen2021troubleshooting}
+G.~Engelen, V.~Rimmer, and W.~Joosen, ``Troubleshooting an intrusion detection dataset: The CICIDS2017 case study,'' in \emph{Proc. IEEE Secur. Privacy Workshops (SPW)}, 2021, pp. 7--12, doi: 10.1109/SPW53761.2021.00009.
+
+\bibitem{liu2022error}
+L.~Liu, G.~Engelen, T.~Lynar, D.~Essam, and W.~Joosen, ``Error prevalence in NIDS datasets: A case study on CIC-IDS-2017 and CSE-CIC-IDS-2018,'' in \emph{Proc. IEEE Conf. Commun. Netw. Secur. (CNS)}, 2022, pp. 254--262, doi: 10.1109/CNS56114.2022.9947235.
+
+\bibitem{sommer2010outside}
+R.~Sommer and V.~Paxson, ``Outside the closed world: On using machine learning for network intrusion detection,'' in \emph{Proc. IEEE Symp. Secur. Privacy}, 2010, pp. 305--316, doi: 10.1109/SP.2010.25.
+
+\bibitem{vardhan2025placement}
+T.~H.~Vardhan, Y.~Sribhargav, J.~Anala, K.~Yejnakshari Meghana, and N.~Radhika, ``A comparative analysis of SDN controller placement problem: IoT-specific tactics and generalized solutions,'' in \emph{Proc. 6th IEEE Int. Conf. Recent Advances in Information Technology (RAIT)}, 2025.
+
+\end{thebibliography}
+
+\end{document}

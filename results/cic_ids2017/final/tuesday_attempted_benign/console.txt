@@ -1,0 +1,12 @@
+
+host-windows: {'total': 93473, 'attack': 3565, 'benign': 89908}
+  adg                          TPR= 47.94%  FPR=  3.331%  F1=0.4134  AUC=0.7625
+  packet_rate_ge50             TPR= 12.45%  FPR= 16.648%  F1=0.0468  AUC=0.7147
+  ovs_flow_counter_ge0.35      TPR= 73.38%  FPR= 31.754%  F1=0.1506  AUC=0.695
+  ADG FPR by action: {'DROP': 0.0, 'REDIRECT': 0.186, 'MIRROR': 3.145}
+
+episode detection (ADG vs packet-rate vs OVS flow-counter):
+  FTP-Patator                        1/1   (100.0%, median 1.85 s)   rate 100.0%   ovs 100.0%
+  SSH-Patator                        0/2   (  0.0%, median None s)   rate  50.0%   ovs  50.0%
+
+wrote /home/kushal/Projects/Active_Defence_Gateway/results/cic_ids2017/final/tuesday_attempted_benign

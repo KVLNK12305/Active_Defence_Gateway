@@ -153,3 +153,7 @@ node_modules
 dist
 .DS_Store
 *.local
+# CIC-IDS2017 evaluation: keep compact summaries, ignore per-window dumps and the dataset itself
+/results/cic_ids2017/**/windows.csv
+/results/cic_ids2017/**/host_windows.csv
+/data/

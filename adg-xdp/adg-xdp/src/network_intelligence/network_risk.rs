@@ -12,15 +12,15 @@ pub const W_CONNECTION_FAILURE_RISK: f64 = 0.25;
 pub const W_GRAPH_CENTRALITY_RISK: f64 = 0.15;
 
 // Asymmetric noisy-OR sensitivity parameters per anomaly vector (decoupled from the 0.80 action threshold)
-const ALPHA_DEST: f64 = 0.85;
-const ALPHA_PORT: f64 = 0.88;
-const ALPHA_FAIL: f64 = 0.82;
-const ALPHA_CENT: f64 = 0.40;
+pub(crate) const ALPHA_DEST: f64 = 0.85;
+pub(crate) const ALPHA_PORT: f64 = 0.88;
+pub(crate) const ALPHA_FAIL: f64 = 0.82;
+pub(crate) const ALPHA_CENT: f64 = 0.40;
 /// Outgoing weighted-degree normalization reference (bytes over FLOW_WINDOW_SECS).
-const CENT_NORM_BYTES: f64 = 12_000.0;
-const MIN_DEST_FANOUT: u32 = 2;
-const MIN_PORT_SCAN_PORTS: u32 = 5;
-const MIN_RST_SAMPLES: u64 = 5;
+pub(crate) const CENT_NORM_BYTES: f64 = 12_000.0;
+pub(crate) const MIN_DEST_FANOUT: u32 = 2;
+pub(crate) const MIN_PORT_SCAN_PORTS: u32 = 5;
+pub(crate) const MIN_RST_SAMPLES: u64 = 5;
 
 /// Length (seconds) of the FlowTable window over which `HostNetworkContext` rates are expressed.
 /// Must equal the FlowTable timeout used by the daemon (30 s).
@@ -46,38 +46,41 @@ impl NetworkRiskEngine {
         context: &HostNetworkContext,
         weighted_out_degree: f64,
     ) -> NetworkRiskScore {
+        let t = crate::tuning::tuning();
+        let (min_dest_fanout, min_port_scan_ports, min_rst_samples) =
+            (t.min_dest_fanout, t.min_port_scan_ports, t.min_rst_samples);
         // Guard destination diversity against normal 1-2 destination client traffic (Workload A/F).
-        let dest_risk = if context.unique_dst_ips <= MIN_DEST_FANOUT {
+        let dest_risk = if context.unique_dst_ips <= min_dest_fanout {
             0.0
         } else {
             let ratio = destination_diversity(context.unique_dst_ips, context.flow_count).clamp(0.0, 1.0);
-            let fanout_scale = ((context.unique_dst_ips - MIN_DEST_FANOUT) as f64 / 12.0).clamp(0.0, 1.0);
+            let fanout_scale = ((context.unique_dst_ips - min_dest_fanout) as f64 / 12.0).clamp(0.0, 1.0);
             (ratio * fanout_scale).clamp(0.0, 1.0)
         };
 
         // Guard port-scan detection against small legitimate port sets (e.g. HTTP 80 + 8080).
         let total_events = (context.packets_per_second * FLOW_WINDOW_SECS).round() as u64;
-        let port_risk = if context.unique_dst_ports < MIN_PORT_SCAN_PORTS || total_events == 0 {
+        let port_risk = if context.unique_dst_ports < min_port_scan_ports || total_events == 0 {
             0.0
         } else {
             let ratio = port_scan_score(context.unique_dst_ports, total_events).clamp(0.0, 1.0);
-            let breadth = ((context.unique_dst_ports - (MIN_PORT_SCAN_PORTS - 1)) as f64 / 20.0).clamp(0.0, 1.0);
+            let breadth = ((context.unique_dst_ports - (min_port_scan_ports - 1)) as f64 / 20.0).clamp(0.0, 1.0);
             (ratio * breadth).clamp(0.0, 1.0)
         };
 
-        let conn_fail_risk = if context.rst_count < MIN_RST_SAMPLES {
+        let conn_fail_risk = if context.rst_count < min_rst_samples {
             0.0
         } else {
             rst_ratio(context.rst_count, context.flow_count as u64).clamp(0.0, 1.0)
         };
 
-        let centrality_risk = (weighted_out_degree / CENT_NORM_BYTES).clamp(0.0, 1.0);
+        let centrality_risk = (weighted_out_degree / t.cent_norm_bytes).clamp(0.0, 1.0);
 
         let total = 1.0
-            - (1.0 - ALPHA_DEST * dest_risk)
-                * (1.0 - ALPHA_PORT * port_risk)
-                * (1.0 - ALPHA_FAIL * conn_fail_risk)
-                * (1.0 - ALPHA_CENT * centrality_risk);
+            - (1.0 - t.omega_dest * dest_risk)
+                * (1.0 - t.omega_port * port_risk)
+                * (1.0 - t.omega_fail * conn_fail_risk)
+                * (1.0 - t.omega_cent * centrality_risk);
 
         NetworkRiskScore {
             total: total.clamp(0.0, 1.0),

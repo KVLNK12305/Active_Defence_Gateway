@@ -9,86 +9,86 @@
       "baseline_no_xdp": {
         "tcp_mbps": {
           "n": 10,
-          "mean": 52478.916,
-          "sd": 3931.0,
+          "mean": 59020.07,
+          "sd": 1920.496,
           "ci95": [
-            50042.457,
-            54915.375
+            57829.734,
+            60210.406
           ],
-          "min": 41926.58,
-          "max": 55563.72
+          "min": 55878.45,
+          "max": 61285.64
         },
         "rtt_ms": {
           "n": 10,
-          "mean": 0.032,
-          "sd": 0.008,
+          "mean": 0.038,
+          "sd": 0.006,
           "ci95": [
-            0.027,
-            0.037
+            0.035,
+            0.042
           ],
-          "min": 0.022,
-          "max": 0.043
+          "min": 0.031,
+          "max": 0.052
         }
       },
       "with_adg_xdp": {
         "tcp_mbps": {
           "n": 10,
-          "mean": 9692.618,
-          "sd": 230.603,
+          "mean": 10819.549,
+          "sd": 449.94,
           "ci95": [
-            9549.689,
-            9835.547
+            10540.673,
+            11098.425
           ],
-          "min": 9201.73,
-          "max": 9982.88
+          "min": 9657.39,
+          "max": 11254.35
         },
         "rtt_ms": {
           "n": 10,
-          "mean": 0.033,
-          "sd": 0.01,
+          "mean": 0.041,
+          "sd": 0.005,
           "ci95": [
-            0.027,
-            0.038
+            0.038,
+            0.044
           ],
-          "min": 0.016,
-          "max": 0.048
+          "min": 0.03,
+          "max": 0.047
         },
         "xdp_daemon_cpu_pct": {
           "n": 10,
-          "mean": 0.925,
-          "sd": 0.139,
+          "mean": 1.323,
+          "sd": 0.208,
           "ci95": [
-            0.839,
-            1.011
+            1.194,
+            1.452
           ],
-          "min": 0.879,
-          "max": 1.321
+          "min": 0.882,
+          "max": 1.765
         }
       },
       "ovs_rule_depth": [
         {
           "rules_added": 10,
-          "bulk_install_ms": 14.68,
-          "tcp_mbps": 9890.75,
-          "ping_rtt_ms": 0.036
+          "bulk_install_ms": 13.7,
+          "tcp_mbps": 10969.77,
+          "ping_rtt_ms": 0.045
         },
         {
           "rules_added": 100,
-          "bulk_install_ms": 16.95,
-          "tcp_mbps": 9525.38,
-          "ping_rtt_ms": 0.023
+          "bulk_install_ms": 17.42,
+          "tcp_mbps": 11040.33,
+          "ping_rtt_ms": 0.049
         },
         {
           "rules_added": 1000,
-          "bulk_install_ms": 53.41,
-          "tcp_mbps": 10084.7,
-          "ping_rtt_ms": 0.022
+          "bulk_install_ms": 39.21,
+          "tcp_mbps": 10955.11,
+          "ping_rtt_ms": 0.046
         },
         {
           "rules_added": 5000,
-          "bulk_install_ms": 151.77,
-          "tcp_mbps": 9501.28,
-          "ping_rtt_ms": 0.047
+          "bulk_install_ms": 122.41,
+          "tcp_mbps": 11407.29,
+          "ping_rtt_ms": 0.04
         }
       ]
     },
@@ -196,36 +196,36 @@
         },
         "max_risk": {
           "n": 10,
-          "mean": 88.9,
-          "sd": 0.316,
+          "mean": 89,
+          "sd": 0.0,
           "ci95": [
-            88.704,
-            89.096
+            89.0,
+            89.0
           ],
-          "min": 88,
+          "min": 89,
           "max": 89
         },
         "time_to_detect_s": {
           "n": 10,
-          "mean": 1.139,
+          "mean": 1.129,
           "sd": 0.051,
           "ci95": [
-            1.107,
-            1.17
+            1.097,
+            1.161
           ],
-          "min": 1.062,
-          "max": 1.174
+          "min": 1.063,
+          "max": 1.173
         },
         "time_to_mitigate_s": {
           "n": 10,
-          "mean": 1.392,
-          "sd": 0.011,
+          "mean": 1.434,
+          "sd": 0.069,
           "ci95": [
-            1.385,
-            1.398
+            1.391,
+            1.477
           ],
-          "min": 1.386,
-          "max": 1.421
+          "min": 1.306,
+          "max": 1.503
         }
       },
       "port_scan_100": {
@@ -256,25 +256,25 @@
         },
         "time_to_detect_s": {
           "n": 10,
-          "mean": 1.128,
-          "sd": 0.054,
+          "mean": 1.14,
+          "sd": 0.051,
           "ci95": [
-            1.094,
-            1.161
+            1.108,
+            1.172
           ],
           "min": 1.064,
-          "max": 1.171
+          "max": 1.175
         },
         "time_to_mitigate_s": {
           "n": 10,
-          "mean": 1.389,
-          "sd": 0.002,
+          "mean": 1.412,
+          "sd": 0.044,
           "ci95": [
-            1.388,
-            1.39
+            1.385,
+            1.44
           ],
-          "min": 1.385,
-          "max": 1.392
+          "min": 1.389,
+          "max": 1.496
         }
       },
       "pulsing_syn_gap": {
@@ -305,25 +305,25 @@
         },
         "time_to_detect_s": {
           "n": 10,
-          "mean": 4.663,
-          "sd": 0.014,
+          "mean": 4.681,
+          "sd": 0.013,
           "ci95": [
-            4.655,
-            4.672
+            4.673,
+            4.689
           ],
-          "min": 4.647,
-          "max": 4.682
+          "min": 4.657,
+          "max": 4.698
         },
         "time_to_mitigate_s": {
           "n": 10,
-          "mean": 4.669,
-          "sd": 0.014,
+          "mean": 4.687,
+          "sd": 0.013,
           "ci95": [
-            4.661,
-            4.678
+            4.679,
+            4.695
           ],
-          "min": 4.653,
-          "max": 4.69
+          "min": 4.663,
+          "max": 4.704
         }
       },
       "frag_flood": {
@@ -354,25 +354,25 @@
         },
         "time_to_detect_s": {
           "n": 10,
-          "mean": 1.113,
-          "sd": 0.058,
+          "mean": 1.097,
+          "sd": 0.051,
           "ci95": [
-            1.077,
-            1.149
+            1.066,
+            1.129
           ],
-          "min": 1.065,
-          "max": 1.197
+          "min": 1.064,
+          "max": 1.174
         },
         "time_to_mitigate_s": {
           "n": 10,
-          "mean": 1.388,
-          "sd": 0.039,
+          "mean": 1.444,
+          "sd": 0.057,
           "ci95": [
-            1.364,
-            1.412
+            1.409,
+            1.479
           ],
-          "min": 1.283,
-          "max": 1.433
+          "min": 1.388,
+          "max": 1.499
         }
       }
     },
@@ -384,18 +384,20 @@
     "exp4_takeover": {
       "takeover_reassertion_ms": {
         "n": 10,
-        "mean": 22.221,
-        "sd": 2.882,
+        "mean": 23.248,
+        "sd": 8.969,
         "ci95": [
-          20.434,
-          24.007
+          17.689,
+          28.807
         ],
-        "min": 18.634,
-        "max": 27.793
+        "min": 18.33,
+        "max": 48.388
       },
       "note": "Controllers co-located on shared Linux bpffs kernel"
     },
     "ni_out_dir": "/home/kushal/Projects/Active_Defence_Gateway/results/ni_live_v2_calibrated",
-    "phase3_eval_dir": "/home/kushal/Projects/Active_Defence_Gateway/results/phase3_evaluation"
+    "phase3_eval_dir": "/home/kushal/Projects/Active_Defence_Gateway/results/phase3_evaluation",
+    "acceptance_dir": "/home/kushal/Projects/Active_Defence_Gateway/results/live_acceptance",
+    "risk_isolation_dir": "/home/kushal/Projects/Active_Defence_Gateway/results/risk_enforcement_isolation"
   }
 }

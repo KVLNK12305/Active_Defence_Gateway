@@ -1,0 +1,15 @@
+
+host-windows: {'total': 93473, 'attack': 3567, 'benign': 89906}
+  adg                          TPR= 47.91%  FPR=  3.331%  F1=0.4133  AUC=0.7622
+  packet_rate_ge50             TPR= 12.45%  FPR= 16.648%  F1=0.0468  AUC=0.7145
+  ovs_flow_counter_ge0.35      TPR= 73.34%  FPR= 31.754%  F1=0.1506  AUC=0.6947
+  adg_on_sflow_1in64           TPR=  7.99%  FPR=  1.824%  F1=0.1038  AUC=0.637
+  adg_on_sflow_1in256          TPR=  4.43%  FPR=  0.925%  F1=0.0693  AUC=0.5773
+  adg_on_sflow_1in1024         TPR=  1.12%  FPR=  0.452%  F1=0.0199  AUC=0.5216
+  ADG FPR by action: {'DROP': 0.0, 'REDIRECT': 0.186, 'MIRROR': 3.146}
+
+episode detection (ADG vs packet-rate vs OVS flow-counter):
+  FTP-Patator                        1/2   ( 50.0%, median 1.85 s)   rate  50.0%   ovs  50.0%   sflow1:64  50.0%   sflow1:256  50.0%   sflow1:1024  50.0%
+  SSH-Patator                        0/2   (  0.0%, median None s)   rate  50.0%   ovs  50.0%   sflow1:64  50.0%   sflow1:256  50.0%   sflow1:1024  50.0%
+
+wrote /home/kushal/Projects/Active_Defence_Gateway/results/cic_ids2017/final/tuesday

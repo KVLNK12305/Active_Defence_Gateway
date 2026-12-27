@@ -1,0 +1,520 @@
+{
+  "pcaps": [
+    "Friday-WorkingHours.pcap"
+  ],
+  "label_csvs": [
+    "friday.csv"
+  ],
+  "monitor": "192.168.10.0/24,172.16.0.1/32",
+  "conversion": {
+    "packets": 9997874,
+    "ipv4_packets": 9915680,
+    "flow_events": 1142876,
+    "reordered_packets": 0,
+    "windows": 14492,
+    "t0_ns": 1499428778000000000,
+    "monitored_hosts": 15,
+    "sample_n": 1,
+    "sampled_packets": 9997874
+  },
+  "csv_label_counts": {
+    "BENIGN": 288544,
+    "Botnet - Attempted": 4067,
+    "Botnet": 736,
+    "Portscan": 159066,
+    "DDoS": 95144
+  },
+  "clock_alignment": {
+    "offset_hours": 0,
+    "pm_fix": false,
+    "candidates_top5": [
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": false
+      },
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.5019,
+        "offset_h": 1,
+        "pm_fix": false
+      },
+      {
+        "hit": 0.5019,
+        "offset_h": 1,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.4768,
+        "offset_h": -2,
+        "pm_fix": false
+      }
+    ]
+  },
+  "non_default_tuning": {},
+  "benign_only": false,
+  "grace_windows": 0,
+  "include_idle": false,
+  "attempted": "attack",
+  "minute_resolution_attack_flows": 0,
+  "host_windows": {
+    "total": 80636,
+    "attack": 4233,
+    "benign": 76403
+  },
+  "detectors": {
+    "adg": {
+      "tp": 1027,
+      "fp": 2352,
+      "tn": 74051,
+      "fn": 3206,
+      "tpr_pct": 24.26,
+      "fpr_pct": 3.078,
+      "precision_pct": 30.39,
+      "f1": 0.2698,
+      "roc_auc": 0.6389,
+      "fpr_by_action_pct": {
+        "DROP": 0.0,
+        "REDIRECT": 0.127,
+        "MIRROR": 2.951
+      }
+    },
+    "packet_rate_ge50": {
+      "tp": 887,
+      "fp": 10096,
+      "tn": 66307,
+      "fn": 3346,
+      "tpr_pct": 20.95,
+      "fpr_pct": 13.214,
+      "precision_pct": 8.08,
+      "f1": 0.1166,
+      "roc_auc": 0.481
+    },
+    "ovs_flow_counter_ge0.35": {
+      "tp": 1194,
+      "fp": 23504,
+      "tn": 52899,
+      "fn": 3039,
+      "tpr_pct": 28.21,
+      "fpr_pct": 30.763,
+      "precision_pct": 4.83,
+      "f1": 0.0825,
+      "roc_auc": 0.4371
+    },
+    "adg_on_sflow_1in64": {
+      "tp": 435,
+      "fp": 2005,
+      "tn": 74398,
+      "fn": 3798,
+      "tpr_pct": 10.28,
+      "fpr_pct": 2.624,
+      "precision_pct": 17.83,
+      "f1": 0.1304,
+      "roc_auc": 0.5779,
+      "sampled_packets": 156492
+    },
+    "adg_on_sflow_1in256": {
+      "tp": 399,
+      "fp": 1171,
+      "tn": 75232,
+      "fn": 3834,
+      "tpr_pct": 9.43,
+      "fpr_pct": 1.533,
+      "precision_pct": 25.41,
+      "f1": 0.1375,
+      "roc_auc": 0.5754,
+      "sampled_packets": 38719
+    },
+    "adg_on_sflow_1in1024": {
+      "tp": 316,
+      "fp": 336,
+      "tn": 76067,
+      "fn": 3917,
+      "tpr_pct": 7.47,
+      "fpr_pct": 0.44,
+      "precision_pct": 48.47,
+      "f1": 0.1294,
+      "roc_auc": 0.5752,
+      "sampled_packets": 9729
+    }
+  },
+  "attack_windows_by_label_pct_flagged": {
+    "Botnet": {
+      "all": {
+        "windows": 3300,
+        "adg": 12.5,
+        "packet_rate": 5.4,
+        "ovs_flow_counter": 14.7,
+        "adg_on_sflow_1in64": 4.6,
+        "adg_on_sflow_1in256": 1.3,
+        "adg_on_sflow_1in1024": 0.4
+      },
+      "tcp_ge_floor": {
+        "windows": 441,
+        "adg": 3.4,
+        "packet_rate": 40.1,
+        "ovs_flow_counter": 76.0,
+        "adg_on_sflow_1in64": 7.3,
+        "adg_on_sflow_1in256": 5.0,
+        "adg_on_sflow_1in1024": 1.1
+      },
+      "tcp_below_floor": {
+        "windows": 2859,
+        "adg": 13.9,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 5.2,
+        "adg_on_sflow_1in64": 4.2,
+        "adg_on_sflow_1in256": 0.7,
+        "adg_on_sflow_1in1024": 0.2
+      }
+    },
+    "DDoS": {
+      "all": {
+        "windows": 592,
+        "adg": 61.3,
+        "packet_rate": 99.8,
+        "ovs_flow_counter": 100.0,
+        "adg_on_sflow_1in64": 19.8,
+        "adg_on_sflow_1in256": 33.8,
+        "adg_on_sflow_1in1024": 27.0
+      },
+      "tcp_ge_floor": {
+        "windows": 592,
+        "adg": 61.3,
+        "packet_rate": 99.8,
+        "ovs_flow_counter": 100.0,
+        "adg_on_sflow_1in64": 19.8,
+        "adg_on_sflow_1in256": 33.8,
+        "adg_on_sflow_1in1024": 27.0
+      },
+      "tcp_below_floor": {
+        "windows": 0,
+        "adg": null,
+        "packet_rate": null,
+        "ovs_flow_counter": null,
+        "adg_on_sflow_1in64": null,
+        "adg_on_sflow_1in256": null,
+        "adg_on_sflow_1in1024": null
+      }
+    },
+    "Portscan": {
+      "all": {
+        "windows": 341,
+        "adg": 74.2,
+        "packet_rate": 34.6,
+        "ovs_flow_counter": 34.6,
+        "adg_on_sflow_1in64": 49.0,
+        "adg_on_sflow_1in256": 45.7,
+        "adg_on_sflow_1in1024": 42.2
+      },
+      "tcp_ge_floor": {
+        "windows": 134,
+        "adg": 93.3,
+        "packet_rate": 88.1,
+        "ovs_flow_counter": 88.1,
+        "adg_on_sflow_1in64": 91.8,
+        "adg_on_sflow_1in256": 86.6,
+        "adg_on_sflow_1in1024": 85.8
+      },
+      "tcp_below_floor": {
+        "windows": 207,
+        "adg": 61.8,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0,
+        "adg_on_sflow_1in64": 21.3,
+        "adg_on_sflow_1in256": 19.3,
+        "adg_on_sflow_1in1024": 14.0
+      }
+    }
+  },
+  "adg_false_positives_by_host": {
+    "192.168.10.16": {
+      "benign_windows": 5782,
+      "DROP": 0,
+      "REDIRECT": 1,
+      "MIRROR": 351
+    },
+    "192.168.10.15": {
+      "benign_windows": 6290,
+      "DROP": 0,
+      "REDIRECT": 24,
+      "MIRROR": 294
+    },
+    "192.168.10.5": {
+      "benign_windows": 6093,
+      "DROP": 0,
+      "REDIRECT": 15,
+      "MIRROR": 274
+    },
+    "192.168.10.12": {
+      "benign_windows": 5286,
+      "DROP": 0,
+      "REDIRECT": 10,
+      "MIRROR": 240
+    },
+    "192.168.10.14": {
+      "benign_windows": 5569,
+      "DROP": 0,
+      "REDIRECT": 11,
+      "MIRROR": 223
+    },
+    "192.168.10.8": {
+      "benign_windows": 5074,
+      "DROP": 0,
+      "REDIRECT": 11,
+      "MIRROR": 189
+    },
+    "192.168.10.25": {
+      "benign_windows": 2512,
+      "DROP": 0,
+      "REDIRECT": 1,
+      "MIRROR": 182
+    },
+    "192.168.10.9": {
+      "benign_windows": 6184,
+      "DROP": 0,
+      "REDIRECT": 12,
+      "MIRROR": 165
+    },
+    "192.168.10.19": {
+      "benign_windows": 6008,
+      "DROP": 0,
+      "REDIRECT": 7,
+      "MIRROR": 163
+    },
+    "192.168.10.17": {
+      "benign_windows": 5788,
+      "DROP": 0,
+      "REDIRECT": 5,
+      "MIRROR": 95
+    },
+    "192.168.10.50": {
+      "benign_windows": 4656,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 67
+    },
+    "192.168.10.51": {
+      "benign_windows": 1569,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 8
+    },
+    "172.16.0.1": {
+      "benign_windows": 310,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 4
+    },
+    "192.168.10.3": {
+      "benign_windows": 9129,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    },
+    "192.168.10.1": {
+      "benign_windows": 6153,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    }
+  },
+  "episodes": {
+    "adg": {
+      "Botnet": {
+        "episodes": 1901,
+        "detected": 320,
+        "detection_pct": 16.8,
+        "detection_ci95": [
+          15.2,
+          18.6
+        ],
+        "median_latency_s": 1.51
+      },
+      "DDoS": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 38.2
+      },
+      "Portscan": {
+        "episodes": 12,
+        "detected": 8,
+        "detection_pct": 66.7,
+        "detection_ci95": [
+          39.1,
+          86.2
+        ],
+        "median_latency_s": 1.69
+      }
+    },
+    "packet_rate": {
+      "Botnet": {
+        "episodes": 1901,
+        "detected": 135,
+        "detection_pct": 7.1,
+        "detection_ci95": [
+          6.0,
+          8.3
+        ],
+        "median_latency_s": 1.26
+      },
+      "DDoS": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 2.2
+      },
+      "Portscan": {
+        "episodes": 12,
+        "detected": 4,
+        "detection_pct": 33.3,
+        "detection_ci95": [
+          13.8,
+          60.9
+        ],
+        "median_latency_s": 0.82
+      }
+    },
+    "ovs_flow_counter": {
+      "Botnet": {
+        "episodes": 1901,
+        "detected": 352,
+        "detection_pct": 18.5,
+        "detection_ci95": [
+          16.8,
+          20.3
+        ],
+        "median_latency_s": 1.21
+      },
+      "DDoS": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 0.2
+      },
+      "Portscan": {
+        "episodes": 12,
+        "detected": 4,
+        "detection_pct": 33.3,
+        "detection_ci95": [
+          13.8,
+          60.9
+        ],
+        "median_latency_s": 0.82
+      }
+    },
+    "adg_on_sflow_1in64": {
+      "Botnet": {
+        "episodes": 1901,
+        "detected": 121,
+        "detection_pct": 6.4,
+        "detection_ci95": [
+          5.4,
+          7.6
+        ],
+        "median_latency_s": 1.57
+      },
+      "DDoS": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 4.2
+      },
+      "Portscan": {
+        "episodes": 12,
+        "detected": 5,
+        "detection_pct": 41.7,
+        "detection_ci95": [
+          19.3,
+          68.0
+        ],
+        "median_latency_s": 0.82
+      }
+    },
+    "adg_on_sflow_1in256": {
+      "Botnet": {
+        "episodes": 1901,
+        "detected": 34,
+        "detection_pct": 1.8,
+        "detection_ci95": [
+          1.3,
+          2.5
+        ],
+        "median_latency_s": 1.7
+      },
+      "DDoS": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 12.2
+      },
+      "Portscan": {
+        "episodes": 12,
+        "detected": 6,
+        "detection_pct": 50.0,
+        "detection_ci95": [
+          25.4,
+          74.6
+        ],
+        "median_latency_s": 1.69
+      }
+    },
+    "adg_on_sflow_1in1024": {
+      "Botnet": {
+        "episodes": 1901,
+        "detected": 10,
+        "detection_pct": 0.5,
+        "detection_ci95": [
+          0.3,
+          1.0
+        ],
+        "median_latency_s": 1.73
+      },
+      "DDoS": {
+        "episodes": 1,
+        "detected": 1,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          20.7,
+          100.0
+        ],
+        "median_latency_s": 30.2
+      },
+      "Portscan": {
+        "episodes": 12,
+        "detected": 4,
+        "detection_pct": 33.3,
+        "detection_ci95": [
+          13.8,
+          60.9
+        ],
+        "median_latency_s": 0.82
+      }
+    }
+  }
+}

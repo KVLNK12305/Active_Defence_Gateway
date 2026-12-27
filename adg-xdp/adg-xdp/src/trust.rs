@@ -13,9 +13,9 @@ const MODERATE_FRAG_PENALTY: i32 = 45;
 const SEVERE_FRAG_PENALTY: i32 = 85;
 
 // Asymmetric EWMA recovery rates per 2-second poll cycle.
-const RECOVERY_ALPHA_HIGH_ACTIVE: f64 = 0.35;
-const RECOVERY_ALPHA_LOW_ACTIVE: f64 = 0.20;
-const RECOVERY_ALPHA_IDLE: f64 = 0.12;
+pub(crate) const RECOVERY_ALPHA_HIGH_ACTIVE: f64 = 0.35;
+pub(crate) const RECOVERY_ALPHA_LOW_ACTIVE: f64 = 0.20;
+pub(crate) const RECOVERY_ALPHA_IDLE: f64 = 0.12;
 
 // ===== TrustScore =====
 pub struct TrustScore {
@@ -163,9 +163,9 @@ impl TrustTracker {
         let smoothed = match self.state.get(&ip).copied() {
             Some(prev) if inst_score > prev => {
                 let alpha = match profile.activity {
-                    ActivityLevel::High | ActivityLevel::Medium => RECOVERY_ALPHA_HIGH_ACTIVE,
-                    ActivityLevel::Low => RECOVERY_ALPHA_LOW_ACTIVE,
-                    ActivityLevel::Idle => RECOVERY_ALPHA_IDLE,
+                    ActivityLevel::High | ActivityLevel::Medium => crate::tuning::tuning().gamma_high,
+                    ActivityLevel::Low => crate::tuning::tuning().gamma_low,
+                    ActivityLevel::Idle => crate::tuning::tuning().gamma_idle,
                 };
                 ((1.0 - alpha) * prev + alpha * inst_score).clamp(0.0, 100.0)
             }

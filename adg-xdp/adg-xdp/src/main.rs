@@ -18,11 +18,16 @@ struct Opt {
     /// Heartbeat file the SDN controller uses to validate HOST_TRUST / HOST_RISK freshness.
     #[clap(long, default_value = heartbeat::DEFAULT_HEARTBEAT_PATH)]
     heartbeat_path: std::path::PathBuf,
+    /// XDP attach mode: auto (kernel default, native when the driver supports it),
+    /// drv (require native/driver mode), or skb (generic mode). Used by the overhead benchmark.
+    #[clap(long, default_value = "auto", value_parser = ["auto", "drv", "skb"])]
+    xdp_mode: String,
 }
 
 mod heartbeat;
 mod shutdown;
 mod profiler;
+mod tuning;
 mod telemetry_extensions;
 mod trust;
 mod network_intelligence;
@@ -125,11 +130,16 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let Opt { iface, heartbeat_path } = opt;
+    let Opt { iface, heartbeat_path, xdp_mode } = opt;
+    let xdp_flags = match xdp_mode.as_str() {
+        "drv" => XdpFlags::DRV_MODE,
+        "skb" => XdpFlags::SKB_MODE,
+        _ => XdpFlags::default(),
+    };
     let program: &mut Xdp = ebpf.program_mut("adg_xdp").unwrap().try_into()?;
     program.load()?;
-    program.attach(&iface, XdpFlags::default())
-        .context("failed to attach the XDP program with default flags - try changing XdpFlags::default() to XdpFlags::SKB_MODE")?;
+    program.attach(&iface, xdp_flags)
+        .with_context(|| format!("failed to attach the XDP program in '{xdp_mode}' mode - try --xdp-mode skb"))?;
 
     let mut host_stats: HashMap<_, u32, HostStats> =
         HashMap::try_from(ebpf.take_map("HOST_STATS").ok_or_else(|| anyhow::anyhow!("HOST_STATS map not found"))?)?;
@@ -227,11 +237,9 @@ async fn main() -> anyhow::Result<()> {
                                 protocol: event.protocol,
                             };
                             
-                            let is_syn = (event.flags & 0x02) != 0;
-                            let is_fin = (event.flags & 0x01) != 0;
-                            let is_rst = (event.flags & 0x04) != 0;
-
-                            ft_guard.insert_or_update(key, event.pkt_size as u64, event.timestamp_ns, is_syn, is_rst, is_fin);
+                            // Raw flags keep the ACK bit, so the flow table can tell a
+                            // connection initiation (SYN) from a SYN-ACK.
+                            ft_guard.insert_or_update_flags(key, event.pkt_size as u64, event.timestamp_ns, event.flags);
                     
                             // Ensure nodes exist
                             sg_guard.add_node(network_intelligence::security_graph::GraphNode {
@@ -246,13 +254,11 @@ async fn main() -> anyhow::Result<()> {
                             let mut unique_ports = std::collections::BTreeSet::new();
                             let mut total_pkts = 0u64;
                             let mut total_bytes = 0u64;
-                            for (fk, fs) in ft_guard.iter() {
-                                if fk.src_ip == event.src_ip && fk.dst_ip == event.dst_ip {
-                                    flow_count += 1;
-                                    unique_ports.insert(fk.dst_port);
-                                    total_pkts += fs.packets;
-                                    total_bytes += fs.bytes;
-                                }
+                            for (fk, fs) in ft_guard.pair_iter(event.src_ip, event.dst_ip) {
+                                flow_count += 1;
+                                unique_ports.insert(fk.dst_port);
+                                total_pkts += fs.packets;
+                                total_bytes += fs.bytes;
                             }
                             
                             let edge = network_intelligence::security_graph::GraphEdge {

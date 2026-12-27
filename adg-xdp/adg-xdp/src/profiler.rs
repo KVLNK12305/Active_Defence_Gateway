@@ -150,7 +150,7 @@ fn syn_behavior(stats: &HostStats) -> SynBehavior {
     if stats.tcp_packets == 0 {
         return SynBehavior::Unknown;
     }
-    if stats.tcp_packets < MIN_TCP_SAMPLES_FOR_SYN_RATIO {
+    if stats.tcp_packets < crate::tuning::tuning().min_tcp_samples {
         return SynBehavior::Normal;
     }
 
@@ -187,7 +187,7 @@ fn frag_behavior(stats: &HostStats, allowlisted: bool) -> FragBehavior {
     if allowlisted || stats.packets == 0 {
         return FragBehavior::Normal;
     }
-    if stats.packets < MIN_PKTS_FOR_FRAG_RATIO && stats.frag_packets < MIN_FRAG_BURST_OVERRIDE {
+    if stats.packets < crate::tuning::tuning().min_pkts_for_frag && stats.frag_packets < crate::tuning::tuning().min_frag_burst {
         return FragBehavior::Normal;
     }
     let rate = stats.frag_packets as f64 / stats.packets as f64;

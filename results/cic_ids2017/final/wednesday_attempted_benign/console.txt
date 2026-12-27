@@ -1,0 +1,15 @@
+
+host-windows: {'total': 92781, 'attack': 2333, 'benign': 90448}
+  adg                          TPR= 39.09%  FPR=  6.777%  F1=0.1946  AUC=0.6191
+  packet_rate_ge50             TPR= 39.35%  FPR= 12.874%  F1=0.1233  AUC=0.8029
+  ovs_flow_counter_ge0.35      TPR= 54.65%  FPR= 30.380%  F1=0.0820  AUC=0.6567
+  ADG FPR by action: {'DROP': 0.0, 'REDIRECT': 0.266, 'MIRROR': 6.511}
+
+episode detection (ADG vs packet-rate vs OVS flow-counter):
+  DoS GoldenEye                      2/2   (100.0%, median 1.04 s)   rate 100.0%   ovs 100.0%
+  DoS Hulk                           1/1   (100.0%, median 0.81 s)   rate 100.0%   ovs 100.0%
+  DoS Slowhttptest                   3/4   ( 75.0%, median 0.23 s)   rate 100.0%   ovs 100.0%
+  DoS Slowloris                      1/1   (100.0%, median 1.46 s)   rate 100.0%   ovs 100.0%
+  Heartbleed                         0/1   (  0.0%, median None s)   rate 100.0%   ovs   0.0%
+
+wrote /home/kushal/Projects/Active_Defence_Gateway/results/cic_ids2017/final/wednesday_attempted_benign

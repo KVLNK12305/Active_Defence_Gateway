@@ -21,6 +21,10 @@ pub struct FlowStats {
     pub syn_packets: u64,
     pub rst_packets: u64,
     pub fin_packets: u64,
+    /// Connection initiations from this flow's source (SYN without ACK). A flow with
+    /// pure_syn_packets > 0 is one its source opened; this decides who a reset counts
+    /// against (see HostContextBuilder).
+    pub pure_syn_packets: u64,
 }
 
 pub struct FlowTable {
@@ -42,12 +46,36 @@ impl FlowTable {
         Self::new(DEFAULT_MAX_FLOWS, DEFAULT_FLOW_TIMEOUT_NS)
     }
 
+    /// Records one TCP control event from its raw flags byte (FIN 0x01, SYN 0x02,
+    /// RST 0x04, ACK 0x10), as carried by the kernel FlowEvent.
+    pub fn insert_or_update_flags(&mut self, key: FlowKey, pkt_bytes: u64, timestamp_ns: u64, tcp_flags: u8) -> bool {
+        let is_syn = tcp_flags & 0x02 != 0;
+        let is_pure_syn = is_syn && tcp_flags & 0x10 == 0;
+        self.update(key, pkt_bytes, timestamp_ns, is_syn, is_pure_syn, tcp_flags & 0x04 != 0, tcp_flags & 0x01 != 0)
+    }
+
+    /// Legacy entry point without the ACK bit: a SYN is taken to be a connection
+    /// initiation. Used by synthetic traces, which encode only initiator-side events.
     pub fn insert_or_update(
         &mut self,
         key: FlowKey,
         pkt_bytes: u64,
         timestamp_ns: u64,
         is_syn: bool,
+        is_rst: bool,
+        is_fin: bool,
+    ) -> bool {
+        self.update(key, pkt_bytes, timestamp_ns, is_syn, is_syn, is_rst, is_fin)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn update(
+        &mut self,
+        key: FlowKey,
+        pkt_bytes: u64,
+        timestamp_ns: u64,
+        is_syn: bool,
+        is_pure_syn: bool,
         is_rst: bool,
         is_fin: bool,
     ) -> bool {
@@ -64,6 +92,9 @@ impl FlowTable {
             }
             if is_fin {
                 stats.fin_packets += 1;
+            }
+            if is_pure_syn {
+                stats.pure_syn_packets += 1;
             }
             true
         } else {
@@ -84,6 +115,7 @@ impl FlowTable {
                 syn_packets: if is_syn { 1 } else { 0 },
                 rst_packets: if is_rst { 1 } else { 0 },
                 fin_packets: if is_fin { 1 } else { 0 },
+                pure_syn_packets: if is_pure_syn { 1 } else { 0 },
             };
             self.flows.insert(key, new_stats);
             true
@@ -124,11 +156,37 @@ impl FlowTable {
     pub fn iter(&self) -> std::collections::btree_map::Iter<'_, FlowKey, FlowStats> {
         self.flows.iter()
     }
+
+    /// All flows from `src_ip` to `dst_ip`. `FlowKey` orders by (src_ip, dst_ip, ...), so
+    /// these keys are contiguous and this is an O(log n + k) range scan, not a full pass.
+    pub fn pair_iter(&self, src_ip: u32, dst_ip: u32) -> std::collections::btree_map::Range<'_, FlowKey, FlowStats> {
+        let lo = FlowKey { src_ip, dst_ip, src_port: 0, dst_port: 0, protocol: 0 };
+        let hi = FlowKey { src_ip, dst_ip, src_port: u16::MAX, dst_port: u16::MAX, protocol: u8::MAX };
+        self.flows.range(lo..=hi)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pair_iter_matches_full_scan() {
+        let mut table = FlowTable::new(1_000, 30_000_000_000);
+        for (i, (s, d)) in [(1u32, 2u32), (1, 3), (2, 1), (1, 2), (1, 2), (3, 2), (u32::MAX, u32::MAX)]
+            .iter()
+            .enumerate()
+        {
+            let key = FlowKey { src_ip: *s, dst_ip: *d, src_port: 1000 + i as u16, dst_port: 80 + i as u16, protocol: 6 };
+            table.insert_or_update(key, 60, 1, true, false, false);
+        }
+        for (s, d) in [(1u32, 2u32), (1, 3), (2, 1), (3, 2), (9, 9), (u32::MAX, u32::MAX)] {
+            let full: Vec<_> = table.iter().filter(|(k, _)| k.src_ip == s && k.dst_ip == d).collect();
+            let ranged: Vec<_> = table.pair_iter(s, d).collect();
+            assert_eq!(full, ranged, "pair ({s}, {d})");
+        }
+        assert_eq!(table.pair_iter(1, 2).count(), 3);
+    }
 
     #[test]
     fn test_insertion_and_update() {

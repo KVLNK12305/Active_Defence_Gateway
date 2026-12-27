@@ -1,0 +1,466 @@
+{
+  "pcaps": [
+    "Thursday-WorkingHours.pcap"
+  ],
+  "label_csvs": [
+    "thursday.csv"
+  ],
+  "monitor": "192.168.10.0/24,172.16.0.1/32",
+  "conversion": {
+    "packets": 9322025,
+    "ipv4_packets": 9240723,
+    "flow_events": 626762,
+    "reordered_packets": 0,
+    "windows": 14574,
+    "t0_ns": 1499342338000000000,
+    "monitored_hosts": 15,
+    "sample_n": 1,
+    "sampled_packets": 9322025
+  },
+  "csv_label_counts": {
+    "BENIGN": 288172,
+    "Web Attack - Brute Force - Attempted": 1292,
+    "Web Attack - Brute Force": 73,
+    "Infiltration - Attempted": 45,
+    "Infiltration": 36,
+    "Infiltration - Portscan": 71767,
+    "Web Attack - XSS - Attempted": 655,
+    "Web Attack - XSS": 18,
+    "Web Attack - SQL Injection - Attempted": 5,
+    "Web Attack - SQL Injection": 13
+  },
+  "clock_alignment": {
+    "offset_hours": 0,
+    "pm_fix": false,
+    "candidates_top5": [
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": false
+      },
+      {
+        "hit": 1.0,
+        "offset_h": 0,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.9264,
+        "offset_h": 1,
+        "pm_fix": false
+      },
+      {
+        "hit": 0.9264,
+        "offset_h": 1,
+        "pm_fix": true
+      },
+      {
+        "hit": 0.9232,
+        "offset_h": 2,
+        "pm_fix": false
+      }
+    ]
+  },
+  "non_default_tuning": {},
+  "benign_only": false,
+  "grace_windows": 0,
+  "include_idle": false,
+  "attempted": "benign",
+  "minute_resolution_attack_flows": 0,
+  "host_windows": {
+    "total": 83812,
+    "attack": 3123,
+    "benign": 80689
+  },
+  "detectors": {
+    "adg": {
+      "tp": 637,
+      "fp": 1886,
+      "tn": 78803,
+      "fn": 2486,
+      "tpr_pct": 20.4,
+      "fpr_pct": 2.337,
+      "precision_pct": 25.25,
+      "f1": 0.2256,
+      "roc_auc": 0.6285,
+      "fpr_by_action_pct": {
+        "DROP": 0.0,
+        "REDIRECT": 0.154,
+        "MIRROR": 2.184
+      }
+    },
+    "packet_rate_ge50": {
+      "tp": 540,
+      "fp": 9562,
+      "tn": 71127,
+      "fn": 2583,
+      "tpr_pct": 17.29,
+      "fpr_pct": 11.85,
+      "precision_pct": 5.35,
+      "f1": 0.0817,
+      "roc_auc": 0.6713
+    },
+    "ovs_flow_counter_ge0.35": {
+      "tp": 513,
+      "fp": 24202,
+      "tn": 56487,
+      "fn": 2610,
+      "tpr_pct": 16.43,
+      "fpr_pct": 29.994,
+      "precision_pct": 2.08,
+      "f1": 0.0369,
+      "roc_auc": 0.5125
+    }
+  },
+  "attack_windows_by_label_pct_flagged": {
+    "Infiltration": {
+      "all": {
+        "windows": 1127,
+        "adg": 42.8,
+        "packet_rate": 43.0,
+        "ovs_flow_counter": 37.5
+      },
+      "tcp_ge_floor": {
+        "windows": 769,
+        "adg": 41.7,
+        "packet_rate": 63.1,
+        "ovs_flow_counter": 48.9
+      },
+      "tcp_below_floor": {
+        "windows": 358,
+        "adg": 45.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 13.1
+      }
+    },
+    "Infiltration - Portscan": {
+      "all": {
+        "windows": 728,
+        "adg": 68.5,
+        "packet_rate": 34.1,
+        "ovs_flow_counter": 50.8
+      },
+      "tcp_ge_floor": {
+        "windows": 398,
+        "adg": 78.6,
+        "packet_rate": 62.3,
+        "ovs_flow_counter": 81.9
+      },
+      "tcp_below_floor": {
+        "windows": 330,
+        "adg": 56.4,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 13.3
+      }
+    },
+    "Web Attack - Brute Force": {
+      "all": {
+        "windows": 1162,
+        "adg": 0.1,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      },
+      "tcp_ge_floor": {
+        "windows": 423,
+        "adg": 0.2,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      },
+      "tcp_below_floor": {
+        "windows": 739,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      }
+    },
+    "Web Attack - SQL Injection": {
+      "all": {
+        "windows": 25,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      },
+      "tcp_ge_floor": {
+        "windows": 0,
+        "adg": null,
+        "packet_rate": null,
+        "ovs_flow_counter": null
+      },
+      "tcp_below_floor": {
+        "windows": 25,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      }
+    },
+    "Web Attack - XSS": {
+      "all": {
+        "windows": 573,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      },
+      "tcp_ge_floor": {
+        "windows": 1,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      },
+      "tcp_below_floor": {
+        "windows": 572,
+        "adg": 0.0,
+        "packet_rate": 0.0,
+        "ovs_flow_counter": 0.0
+      }
+    }
+  },
+  "adg_false_positives_by_host": {
+    "192.168.10.12": {
+      "benign_windows": 5796,
+      "DROP": 0,
+      "REDIRECT": 7,
+      "MIRROR": 258
+    },
+    "192.168.10.16": {
+      "benign_windows": 5444,
+      "DROP": 0,
+      "REDIRECT": 8,
+      "MIRROR": 246
+    },
+    "192.168.10.9": {
+      "benign_windows": 5498,
+      "DROP": 0,
+      "REDIRECT": 15,
+      "MIRROR": 193
+    },
+    "192.168.10.8": {
+      "benign_windows": 4952,
+      "DROP": 0,
+      "REDIRECT": 21,
+      "MIRROR": 178
+    },
+    "192.168.10.17": {
+      "benign_windows": 7156,
+      "DROP": 0,
+      "REDIRECT": 3,
+      "MIRROR": 190
+    },
+    "192.168.10.14": {
+      "benign_windows": 5560,
+      "DROP": 0,
+      "REDIRECT": 19,
+      "MIRROR": 141
+    },
+    "192.168.10.5": {
+      "benign_windows": 5794,
+      "DROP": 0,
+      "REDIRECT": 21,
+      "MIRROR": 125
+    },
+    "192.168.10.15": {
+      "benign_windows": 7334,
+      "DROP": 0,
+      "REDIRECT": 15,
+      "MIRROR": 118
+    },
+    "192.168.10.19": {
+      "benign_windows": 6941,
+      "DROP": 0,
+      "REDIRECT": 7,
+      "MIRROR": 106
+    },
+    "192.168.10.51": {
+      "benign_windows": 5973,
+      "DROP": 0,
+      "REDIRECT": 3,
+      "MIRROR": 103
+    },
+    "192.168.10.25": {
+      "benign_windows": 2061,
+      "DROP": 0,
+      "REDIRECT": 2,
+      "MIRROR": 84
+    },
+    "192.168.10.50": {
+      "benign_windows": 3999,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 14
+    },
+    "172.16.0.1": {
+      "benign_windows": 190,
+      "DROP": 0,
+      "REDIRECT": 3,
+      "MIRROR": 6
+    },
+    "192.168.10.3": {
+      "benign_windows": 8246,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    },
+    "192.168.10.1": {
+      "benign_windows": 5745,
+      "DROP": 0,
+      "REDIRECT": 0,
+      "MIRROR": 0
+    }
+  },
+  "episodes": {
+    "adg": {
+      "Infiltration": {
+        "episodes": 22,
+        "detected": 18,
+        "detection_pct": 81.8,
+        "detection_ci95": [
+          61.5,
+          92.7
+        ],
+        "median_latency_s": 3.1
+      },
+      "Infiltration - Portscan": {
+        "episodes": 8,
+        "detected": 8,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          67.6,
+          100.0
+        ],
+        "median_latency_s": 1.18
+      },
+      "Web Attack - Brute Force": {
+        "episodes": 3,
+        "detected": 1,
+        "detection_pct": 33.3,
+        "detection_ci95": [
+          6.1,
+          79.2
+        ],
+        "median_latency_s": 0.88
+      },
+      "Web Attack - SQL Injection": {
+        "episodes": 5,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          -0.0,
+          43.4
+        ],
+        "median_latency_s": null
+      },
+      "Web Attack - XSS": {
+        "episodes": 1,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          79.3
+        ],
+        "median_latency_s": null
+      }
+    },
+    "packet_rate": {
+      "Infiltration": {
+        "episodes": 22,
+        "detected": 21,
+        "detection_pct": 95.5,
+        "detection_ci95": [
+          78.2,
+          99.2
+        ],
+        "median_latency_s": 4.1
+      },
+      "Infiltration - Portscan": {
+        "episodes": 8,
+        "detected": 8,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          67.6,
+          100.0
+        ],
+        "median_latency_s": 1.18
+      },
+      "Web Attack - Brute Force": {
+        "episodes": 3,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          56.2
+        ],
+        "median_latency_s": null
+      },
+      "Web Attack - SQL Injection": {
+        "episodes": 5,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          -0.0,
+          43.4
+        ],
+        "median_latency_s": null
+      },
+      "Web Attack - XSS": {
+        "episodes": 1,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          79.3
+        ],
+        "median_latency_s": null
+      }
+    },
+    "ovs_flow_counter": {
+      "Infiltration": {
+        "episodes": 22,
+        "detected": 21,
+        "detection_pct": 95.5,
+        "detection_ci95": [
+          78.2,
+          99.2
+        ],
+        "median_latency_s": 3.82
+      },
+      "Infiltration - Portscan": {
+        "episodes": 8,
+        "detected": 8,
+        "detection_pct": 100.0,
+        "detection_ci95": [
+          67.6,
+          100.0
+        ],
+        "median_latency_s": 1.18
+      },
+      "Web Attack - Brute Force": {
+        "episodes": 3,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          56.2
+        ],
+        "median_latency_s": null
+      },
+      "Web Attack - SQL Injection": {
+        "episodes": 5,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          -0.0,
+          43.4
+        ],
+        "median_latency_s": null
+      },
+      "Web Attack - XSS": {
+        "episodes": 1,
+        "detected": 0,
+        "detection_pct": 0.0,
+        "detection_ci95": [
+          0.0,
+          79.3
+        ],
+        "median_latency_s": null
+      }
+    }
+  }
+}
