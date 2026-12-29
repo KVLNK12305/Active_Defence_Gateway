@@ -547,7 +547,7 @@ Heartbleed (Wed) & 613 & 0.0 & 0.3 & 0.0 & 0/1/0 of 1 \\
 ADG combines passive XDP telemetry with a sample-guarded trust score and a gated noisy-OR risk score, and enforces the result through OpenFlow~1.3 rules with freshness holds and transparent deception. On 360 held-out synthetic traces it reaches ROC-AUC 0.860 with no false drops. On held-out CIC-IDS2017 days, evaluated once on a frozen scorer, it has the lowest false-positive rate (2.3--6.2\%) and the highest F1 of the detectors compared, detects FTP brute force and infiltration port scans, and misses SSH brute force and application-layer attacks; sFlow-style sampling removes most of its detections. Live, it detected 40/40 attacks with no benign false positives, suppressed 99.2\% of flood notifications, and held decisions through scorer crashes. Future work covers physical NICs, distributed controllers, authenticated host identity, and switch-side metering.
 
 \section*{Artifact Availability and Reproducibility}
-The eBPF and Rust sources, OpenFlow controllers, offline replay harness, PCAP converter, held-out scores (\texttt{results/offline\_heldout\_360\_scores.csv}), curve verifier, sensitivity sweep, CIC-IDS2017 pipeline, and live Mininet runner are available at \url{https://github.com/KVLNK12305/Active_Defence_Gateway}, with documentation at \url{https://active-defence-gateway36.vercel.app/}. Seeds 1001 (development) and 20261129 (test) regenerate every synthetic trace. The CIC-IDS2017 runs, the SHA-256 of each capture, and the scorer version frozen before the held-out days (git tag \texttt{cic-holdout-freeze}) are recorded in \texttt{results/cic\_ids2017/final/manifest.json}. Unprivileged verification passes 211 Python tests and 115/141 Rust library/binary tests.
+Sources, controllers, replay harness, held-out scores, CIC-IDS2017 pipeline, and live runner are at \url{https://github.com/KVLNK12305/Active_Defence_Gateway} (documentation: \url{https://active-defence-gateway36.vercel.app/}). Seeds 1001 (development) and 20261129 (test) regenerate every synthetic trace; capture hashes and the frozen scorer version (tag \texttt{cic-holdout-freeze}) are in \texttt{results/cic\_ids2017/final/manifest.json}.
 
 \begin{thebibliography}{99}
 
@@ -561,13 +561,13 @@ D.~Kreutz, F.~M.~V. Ramos, P.~E. Verissimo, C.~E. Rothenberg, S.~Azodolmolky, an
 A.~Vishnu Priya and N.~Radhika, ``Performance comparison of SDN OpenFlow controllers,'' \emph{International Journal of Computer Aided Engineering and Technology}, vol.~11, no.~4/5, pp. 467--479, 2019.
 
 \bibitem{openflow135}
-Open Networking Foundation, ``OpenFlow switch specification, version 1.3.0 (ONF TS-007, 2012) and version 1.3.5 (ONF TS-023),'' Feb. 2015.
+Open Networking Foundation, ``OpenFlow switch specification, version 1.3.5,'' ONF TS-023, 2015.
 
 \bibitem{openflow15}
-Open Networking Foundation, ``OpenFlow switch specification, version 1.5.1 (ONF TS-025) and TCP flags match field extension (ONF EXT-109),'' Mar. 2015.
+Open Networking Foundation, ``OpenFlow switch specification, version 1.5.1,'' ONF TS-025, 2015.
 
 \bibitem{ovsfields}
-Open vSwitch Project, ``\texttt{ovs-fields(7)}: Protocol header fields in OpenFlow and Open vSwitch (\texttt{tcp\_flags}, \texttt{ip\_frag}),'' Open vSwitch Documentation. [Online]. Available: \url{https://docs.openvswitch.org/en/latest/}
+Open vSwitch Project, ``\texttt{ovs-fields(7)}: Protocol header fields in OpenFlow and Open vSwitch,'' \url{https://docs.openvswitch.org/}
 
 \bibitem{rfc3176}
 P.~Phaal, S.~Panchen, and N.~McKee, ``InMon Corporation's sFlow: A method for monitoring traffic in switched and routed networks,'' IETF RFC~3176, Sep. 2001, doi: 10.17487/RFC3176.
@@ -648,7 +648,7 @@ S.~Miano, X.~Chen, R.~B. Basat, and G.~Antichi, ``Fast in-kernel traffic sketchi
 A.~Tolay, ``eBPF-based real-time DDoS mitigation for IoT edge devices,'' \emph{arXiv preprint arXiv:2508.00851}, 2025.
 
 \bibitem{cilium2023}
-Cilium Contributors, ``eBPF-based networking, security, and observability,'' 2023. [Online]. Available: \url{https://cilium.io/}
+Cilium Contributors, ``eBPF-based networking, security, and observability,'' 2023, \url{https://cilium.io/}
 
 \bibitem{zhang2020poseidon}
 M.~Zhang \emph{et~al.}, ``Poseidon: Mitigating volumetric DDoS attacks with programmable switches,'' in \emph{Proc. NDSS Symp.}, 2020.
@@ -669,10 +669,10 @@ N.~Provos, ``A virtual honeypot framework,'' in \emph{Proc. 13th USENIX Security
 W.~Han, Z.~Zhao, A.~Doup{\'e}, and G.-J. Ahn, ``HoneyMix: Toward SDN-based intelligent honeynet,'' in \emph{Proc. ACM Int. Workshop Secur. Softw. Defined Netw. Netw. Function Virtualization (SDN-NFV Security)}, 2016.
 
 \bibitem{aya2024}
-Aya Contributors, ``Aya: An eBPF library for the Rust programming language,'' 2024. [Online]. Available: \url{https://aya-rs.dev/}
+Aya Contributors, ``Aya: An eBPF library for the Rust programming language,'' 2024, \url{https://aya-rs.dev/}
 
 \bibitem{ryu2023}
-OpenStack, ``OS-Ken: A component-based software defined networking framework,'' version 3.1.1. [Online]. Available: \url{https://opendev.org/openstack/os-ken}
+OpenStack, ``OS-Ken: A component-based software defined networking framework,'' v3.1.1, \url{https://opendev.org/openstack/os-ken}
 
 \bibitem{lantz2010mininet}
 B.~Lantz, B.~Heller, and N.~McKeown, ``A network in a laptop: Rapid prototyping for software-defined networks,'' in \emph{Proc. 9th ACM Workshop Hot Topics Netw. (HotNets-IX)}, 2010, pp. 1--6.
